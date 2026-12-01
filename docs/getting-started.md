@@ -52,8 +52,8 @@ uv run flwr run . local --run-config 'num-server-rounds=5 partitioner="iid"'
 
 ## Observability
 
-Telemetry is recorded by default but **not exported** (no collector required, no
-connection noise). `compose.yaml` holds two local backends, pinned by digest and bound
+Telemetry is recorded by default but **not exported** (a collector is optional, and nothing
+tries to connect). `compose.yaml` holds two local backends, pinned by digest and bound
 to localhost:
 
 ```bash
@@ -70,7 +70,7 @@ without authentication, which is why both services bind to localhost only.
 `make otel-down` stops both. Any other
 OTLP collector works the same way: set `OTEL_EXPORTER_OTLP_ENDPOINT` to its gRPC port.
 
-To print spans to the terminal instead (no backend needed):
+To print spans to the terminal instead (a backend is optional):
 
 ```bash
 OTEL_TRACES_EXPORTER=console make run    # this is what `make trace` does
