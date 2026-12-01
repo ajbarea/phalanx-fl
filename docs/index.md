@@ -11,7 +11,7 @@ hide:
 
 # <span class="hero-mark material-symbols-outlined" aria-hidden="true">scatter_plot</span><span class="hero-wordmark">Phalanx</span>
 
-Federated learning on the latest Flower, with OpenTelemetry-native observability.
+Federated learning on Flower, with OpenTelemetry-native observability.
 { .hero-subtitle }
 
 <div class="hero-buttons" markdown>
@@ -37,7 +37,7 @@ Federated learning on the latest Flower, with OpenTelemetry-native observability
   <div class="section-inner">
     <span class="section-eyebrow">What is Phalanx?</span>
     <h2 class="section-title">A federated run you can watch, round by round</h2>
-    <p class="section-lead">A federated-learning research testbed on the latest Flower release. Every round emits a server span and FL metrics, every client a span for its train and evaluate pass, so the whole run shows up in <strong>Jaeger</strong>, <strong>Grafana Tempo</strong> or any <strong>OpenTelemetry Collector</strong>.</p>
+    <p class="section-lead">A federated-learning research testbed on Flower 1.42 or later. Every round emits a server span and FL metrics, every client a span for its train and evaluate pass, so the whole run shows up in <strong>Jaeger</strong>, <strong>Grafana Tempo</strong> or any <strong>OpenTelemetry Collector</strong>.</p>
   </div>
 </section>
 

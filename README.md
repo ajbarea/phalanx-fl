@@ -4,7 +4,7 @@
 
 # Phalanx
 
-### Federated learning on the latest Flower, with OpenTelemetry-native observability
+### Federated learning on Flower, with OpenTelemetry-native observability
 
 *A research testbed built on the current Flower (`flwr`) app-model: a federated LoRA fine-tune of a tiny BERT over non-IID data, aggregating only the adapters, with every round and client emitted as OpenTelemetry traces and metrics.*
 
@@ -21,7 +21,7 @@
 
 ## What is this?
 
-Phalanx is a federated-learning research testbed that rides the **latest** Flower release: the `flwr` Message API, `flwr-datasets`, HuggingFace Transformers, and PEFT/LoRA. Its distinguishing feature is **OpenTelemetry-native observability**. The server emits a span and FL metrics for every round; each client emits a span for its local train and evaluate passes. You can watch a federated run in any OTLP backend (Jaeger, Grafana Tempo, an OpenTelemetry Collector), which stock Flower does not provide out of the box.
+Phalanx is a federated-learning research testbed built on Flower 1.42 or later: the `flwr` Message API, `flwr-datasets`, HuggingFace Transformers, and PEFT/LoRA. Its distinguishing feature is **OpenTelemetry-native observability**. The server emits a span and FL metrics for every round; each client emits a span for its local train and evaluate passes. You can watch a federated run in any OTLP backend (Jaeger, Grafana Tempo, an OpenTelemetry Collector), which stock Flower does not provide out of the box.
 
 The default showcase is a federated **LoRA** fine-tune of Google's tiny BERT on IMDB sentiment, partitioned non-IID with a Dirichlet partitioner. Only the LoRA adapters and the classification head are federated; the frozen backbone stays on each client, so the payload on the wire is small.
 
@@ -46,7 +46,7 @@ cd phalanx-fl
 
 make sync        # install deps (torch: CPU, CUDA 13 on Linux aarch64; HF stack; dev tools)
 make smoke       # fast 2-round federated simulation
-make trace       # run with OTel traces printed to the console (no collector needed)
+make trace       # run with OTel traces printed to the console (runs standalone)
 ```
 
 `make run` runs the full simulation, `make test` runs the suite, `make lint` runs ruff, ty and actionlint. Run `make` with no target for the full list.
