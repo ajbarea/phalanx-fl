@@ -46,7 +46,7 @@ cd phalanx-fl
 
 make sync        # install deps (torch: CPU, CUDA 13 on Linux aarch64; HF stack; dev tools)
 make smoke       # fast 2-round federated simulation
-make trace       # run with OTel traces printed to the console
+make trace       # run with OTel traces printed to the console (runs standalone)
 ```
 
 `make run` runs the full simulation, `make test` runs the suite, `make lint` runs ruff, ty and actionlint. Run `make` with no target for the full list.

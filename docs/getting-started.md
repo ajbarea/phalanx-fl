@@ -70,7 +70,7 @@ without authentication, which is why both services bind to localhost only.
 `make otel-down` stops both. Any other
 OTLP collector works the same way: set `OTEL_EXPORTER_OTLP_ENDPOINT` to its gRPC port.
 
-To print spans to the terminal instead (a backend is optional):
+To print spans to the terminal instead, which needs no backend:
 
 ```bash
 OTEL_TRACES_EXPORTER=console make run    # this is what `make trace` does
