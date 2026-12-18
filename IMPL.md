@@ -36,6 +36,11 @@ keeps that worktree's venv and cwd for every later run, from any worktree. Stop 
 (`flower-superexec`, `flower-superlink`) before switching, and read a run's verdict from
 `Received N results and 0 failures`: `flwr run` exits 0 when every client fails.
 
+**Toolchain (2026-12-18).** ty is pinned to one minor (`>=1.5,<1.6`), since ty minors may add
+errors. CI installs uv 0.14.0 through setup-uv v10.4.2 and syncs with `--locked`, the test
+matrix too: `uv sync --locked --all-extras --python 3.13` installs torch 2.14.0+cpu. `[tool.uv] required-version`
+is `>=0.13.2`, ty 1.4's uv floor.
+
 **flwr 1.42 (2026-10-29).** No app-code changes. 1.42 requires `uv>=0.13.5` and
 `certifi>=2026.10.19` after the emSign CA compromise, which clears the `uv` alert (#23,
 PYSEC-2026-4321) and retires the `UV_SYSTEM_CERTS` stopgap; 1.40 moved `cryptography` to 50,

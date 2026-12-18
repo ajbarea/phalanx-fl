@@ -48,7 +48,7 @@ dev = [
     "pip-audit",
     "actionlint-py>=1.7.12",
     "ruff>=0.16.8",
-    "ty>=0.0.82,<0.1",
+    "ty>=1.5,<1.6",
     "zensical>=0.0.63",
 ]
 
@@ -114,6 +114,10 @@ attack-start-round = 1
 # =============================================================================
 # uv — torch: CUDA 13.0 on Linux aarch64 (GH200), CPU wheels everywhere else.
 # =============================================================================
+[tool.uv]
+# ty 1.4+ needs uv 0.13.2 or newer for its uv integration.
+required-version = ">=0.13.2"
+
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
