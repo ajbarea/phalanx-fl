@@ -114,6 +114,13 @@ attack-start-round = 1
 # =============================================================================
 # uv — torch: CUDA 13.0 on Linux aarch64 (GH200), CPU wheels everywhere else.
 # =============================================================================
+[tool.uv]
+# flwr[simulation] pins ray==2.56.0 (1.47.0), but ray <2.57.0 has CVE-2026-126195
+# (GHSA-3pfc-79r8-p8r7). The override keeps flwr's markers; drop it once flwr allows ray>=2.57.
+override-dependencies = [
+    "ray>=2.57.0,<2.58; python_full_version < '3.13' or sys_platform != 'win32'",
+]
+
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
