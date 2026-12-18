@@ -112,7 +112,8 @@ attack-start-round = 1
 # Makefile passes the federation per run instead.
 
 # =============================================================================
-# uv — torch: CUDA 13.0 on Linux aarch64 (GH200), CPU wheels everywhere else.
+# uv: the uv version floor, then the torch indexes.
+# torch: CUDA 13.0 on Linux aarch64 (GH200), CPU wheels everywhere else.
 # =============================================================================
 [tool.uv]
 # ty 1.4+ needs uv 0.13.2 or newer for its uv integration.
