@@ -111,14 +111,16 @@ attack-start-round = 1
 # migrated out on the first `flwr run`, rewriting this file (flwr #6824). The
 # Makefile passes the federation per run instead.
 
-[tool.uv]
-# flwr-datasets 0.6.1 caps datasets <5.0.0, but datasets <5.0.1 has CVE-2026-66007
-# (GHSA-379c-qx7v-6h59). Drop this once flwr-datasets allows datasets>=5.0.1.
-override-dependencies = ["datasets>=5.0.1,<6"]
-
 # =============================================================================
 # uv — torch: CUDA 13.0 on Linux aarch64 (GH200), CPU wheels everywhere else.
 # =============================================================================
+[tool.uv]
+# flwr-datasets 0.6.1 caps datasets <5.0.0, but datasets <5.0.1 has CVE-2026-66007
+# (GHSA-379c-qx7v-6h59). Drop this once flwr-datasets allows datasets>=5.0.1.
+override-dependencies = [
+    "datasets>=5.0.1,<6",
+]
+
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
