@@ -30,7 +30,7 @@ dependencies = [
     "numpy>=2",
     "transformers>=5.10",
     "peft>=0.10",
-    "datasets>=2.15,<5",
+    "datasets>=5.0.1,<6",
     "torch>=2.12",
     "torchvision>=0.15",
 ]
@@ -110,6 +110,11 @@ attack-start-round = 1
 # Federation settings live outside this file: a [tool.flwr.federations] block is
 # migrated out on the first `flwr run`, rewriting this file (flwr #6824). The
 # Makefile passes the federation per run instead.
+
+[tool.uv]
+# flwr-datasets 0.6.1 caps datasets <5.0.0, but datasets <5.0.1 has CVE-2026-66007
+# (GHSA-379c-qx7v-6h59). Drop this once flwr-datasets allows datasets>=5.0.1.
+override-dependencies = ["datasets>=5.0.1,<6"]
 
 # =============================================================================
 # uv — torch: CUDA 13.0 on Linux aarch64 (GH200), CPU wheels everywhere else.
