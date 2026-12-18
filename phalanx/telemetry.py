@@ -14,7 +14,7 @@ from __future__ import annotations
 import atexit
 import os
 import warnings
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 
@@ -181,7 +181,7 @@ def _ensure_init() -> None:
 
 
 @contextmanager
-def round_span(rnd: int) -> Iterator[Any]:
+def round_span(rnd: int) -> Generator[Any]:
     """Server-side span covering one FL round (scoped; caller ends it on block exit)."""
     _ensure_init()
     with _tracer.start_as_current_span("fl.round", attributes={"fl.round": rnd}) as span:
@@ -201,7 +201,7 @@ def start_round_span(rnd: int) -> Any:
 @contextmanager
 def client_span(
     *, rnd: int, partition_id: int, phase: str, parent: Any | None = None
-) -> Iterator[Any]:
+) -> Generator[Any]:
     """Client-side span covering one local train/evaluate pass.
 
     When ``parent`` (from ``context_from_traceparent``) is given, the span becomes a
