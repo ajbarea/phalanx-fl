@@ -30,7 +30,7 @@ dependencies = [
     "numpy>=2",
     "transformers>=5.10",
     "peft>=0.10",
-    "datasets>=2.15,<5",
+    "datasets>=5.0.1,<6",
     "torch>=2.12",
     "torchvision>=0.15",
 ]
@@ -118,11 +118,14 @@ attack-start-round = 1
 [tool.uv]
 # ty 1.4+ needs uv 0.13.2 or newer for its uv integration.
 required-version = ">=0.13.2"
-# flwr[simulation] pins ray exactly (2.55.1 in the locked 1.42.0, 2.56.0 in 1.44 to 1.47.0),
-# and ray <2.57.0 has CVE-2026-126195 (GHSA-3pfc-79r8-p8r7). The override keeps flwr's
-# markers; drop it once a flwr release allows ray>=2.57.
+# Overrides past upstream pins that block a security fix; drop each once upstream allows it.
+# - ray: flwr[simulation] pins ray exactly (2.55.1 in the locked 1.42.0, 2.56.0 in 1.44 to
+#   1.47.0), and ray <2.57.0 has CVE-2026-126195 (GHSA-3pfc-79r8-p8r7). Keeps flwr's markers.
+# - datasets: flwr-datasets 0.6.1 caps datasets <5.0.0, and datasets <5.0.1 has CVE-2026-66007
+#   (GHSA-379c-qx7v-6h59).
 override-dependencies = [
     "ray>=2.57.0,<2.58; python_full_version < '3.13' or sys_platform != 'win32'",
+    "datasets>=5.0.1,<6",
 ]
 
 [[tool.uv.index]]

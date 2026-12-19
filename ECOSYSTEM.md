@@ -18,8 +18,8 @@ that, plus the OpenTelemetry observability layer that is the project's different
   never back.
 - **`flwr-datasets>=0.6`** — federated dataset partitioning (`FederatedDataset`,
   `DirichletPartitioner`, `IidPartitioner`). This is what makes the showcase non-IID.
-  Note: `flwr-datasets` 0.6.1 caps `datasets<5.0`, which is why the `hf` extra pins
-  `datasets>=2.15,<5` (see below). Bump alongside `flwr`.
+  Note: `flwr-datasets` 0.6.1 caps `datasets<5.0`; a uv override lifts that cap to reach
+  a security fix (see `datasets` below). Bump alongside `flwr`.
 - **`opentelemetry-sdk` + `opentelemetry-exporter-otlp` (>=1.30)** — the observability
   layer (`phalanx/telemetry.py`). The SDK provides the tracer/meter providers and the
   in-memory/console exporters; the OTLP exporter ships round/client spans + FL metrics
@@ -38,9 +38,9 @@ that, plus the OpenTelemetry observability layer that is the project's different
 - **`peft>=0.10`** — LoRA adapters. Only the adapters (plus the newly-initialised
   classification head, via PEFT `modules_to_save`) are federated; the frozen backbone
   stays on each client. Keeps the payload on the wire small.
-- **`datasets>=2.15,<5`** — HF datasets. The `<5` ceiling is **not** ours; it is forced
-  by `flwr-datasets` 0.6.0. transformers 5 only needs `>=2.15`, so the window is
-  consistent. Revisit the ceiling when `flwr-datasets` lifts its cap.
+- **`datasets>=5.0.1,<6`** — HF datasets. `flwr-datasets` 0.6.1 still caps `datasets<5`,
+  but no 4.x release fixes CVE-2026-66007, so `[tool.uv] override-dependencies` in
+  `pyproject.toml` lifts the cap. Drop the override when `flwr-datasets` allows datasets 5.
 
 ## `torch` extra — training, CUDA on Linux aarch64
 
