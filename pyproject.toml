@@ -112,12 +112,18 @@ attack-start-round = 1
 # Makefile passes the federation per run instead.
 
 # =============================================================================
-# uv: the uv version floor, then the torch indexes.
+# uv: the uv version floor, overrides past upstream pins, then the torch indexes.
 # torch: CUDA 13.0 on Linux aarch64 (GH200), CPU wheels everywhere else.
 # =============================================================================
 [tool.uv]
 # ty 1.4+ needs uv 0.13.2 or newer for its uv integration.
 required-version = ">=0.13.2"
+# flwr[simulation] pins ray exactly (2.55.1 in the locked 1.42.0, 2.56.0 in 1.44 to 1.47.0),
+# and ray <2.57.0 has CVE-2026-126195 (GHSA-3pfc-79r8-p8r7). The override keeps flwr's
+# markers; drop it once a flwr release allows ray>=2.57.
+override-dependencies = [
+    "ray>=2.57.0,<2.58; python_full_version < '3.13' or sys_platform != 'win32'",
+]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
