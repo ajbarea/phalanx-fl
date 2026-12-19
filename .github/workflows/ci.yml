@@ -32,9 +32,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: 0.13.6
+          version: "0.14.0"
           enable-cache: true
           prune-cache: true
           save-cache: ${{ github.ref == 'refs/heads/main' }}
@@ -43,7 +43,7 @@ jobs:
       # ty resolves torch/transformers via allowed-unresolved-imports, so lint
       # needs no model stack — keep it fast with the dev group only.
       - name: Install dev dependencies
-        run: uv sync --frozen
+        run: uv sync --locked
       - name: ruff format
         run: uv run ruff format --check .
       - name: ruff check
@@ -73,19 +73,15 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: 0.13.6
+          version: "0.14.0"
           enable-cache: true
           cache-suffix: 'py${{ matrix.python-version }}'
           prune-cache: true
           save-cache: ${{ github.ref == 'refs/heads/main' }}
-      # No --frozen: torch comes from the explicit pytorch-cpu index, whose wheels
-      # aren't pinned in the lock, so --frozen can't fetch the per-Python wheel
-      # (e.g. cp313). Lock/pyproject consistency is already gated by the lint job's
-      # `uv lock --check`. Mirrors the velocity-fl convention.
       - name: Install dependencies (every extra)
-        run: 'uv sync --all-extras --python ${{ matrix.python-version }}'
+        run: 'uv sync --locked --all-extras --python ${{ matrix.python-version }}'
       # The extras must be on `uv run` too: without them it re-syncs to the default
       # groups and drops torch before pytest collects. Mirrors the Makefile.
       - name: Run tests with coverage
@@ -119,14 +115,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: 0.13.6
+          version: "0.14.0"
           enable-cache: true
           prune-cache: true
           save-cache: ${{ github.ref == 'refs/heads/main' }}
       - name: Install dependencies
-        run: uv sync --frozen --all-extras
+        run: uv sync --locked --all-extras
       - name: Audit for known vulnerabilities
         run: make audit
       - name: Minimize uv cache
@@ -143,16 +139,16 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: 0.13.6
+          version: "0.14.0"
           enable-cache: true
           prune-cache: true
           save-cache: ${{ github.ref == 'refs/heads/main' }}
       # Validates the [tool.flwr] config + components and packages the app; starts no
       # federation. The federated run is `make smoke`.
       - name: Install dependencies
-        run: uv sync --frozen
+        run: uv sync --locked
       - name: Build the Flower app bundle
         run: uv run flwr build
       - name: Minimize uv cache
