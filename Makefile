@@ -28,7 +28,7 @@ FEDCFG := --federation-config "num-supernodes=5 client-resources-num-cpus=2 clie
 # Fixes blocked by flwr/flwr-datasets pins and unreachable from phalanx; recheck by 2026-12-05.
 # PYSEC-2026-4217 (fsspec ReferenceFileSystem): fixed in 2026.6.0, which needs datasets 5;
 # flwr-datasets 0.6.1 caps datasets <5, and phalanx never opens reference:// paths.
-AUDIT_IGNORES := GHSA-hhrp-gw25-jr43 PYSEC-2026-3716 PYSEC-2026-4217
+AUDIT_IGNORES := PYSEC-2026-3716 PYSEC-2026-4217
 
 help:                      ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort \

@@ -161,13 +161,15 @@ unreadable, fixed there in ariadne#46.
 
 ## Open bugs & findings
 
-### Dependabot: ray is an upstream pin in flwr (2026-09-13; cryptography cleared 2026-10-29)
+### ray: overridden past flwr's pin (2026-12-18, #147; cryptography cleared 2026-10-29)
 
-`ray` 2.55.1 (GHSA-hhrp-gw25-jr43, fixed in 2.56.0) is transitive through
-`flwr[simulation]`, which pins `ray==2.55.1` through 1.42.0, so no lock bump reaches the fix.
-It is not reachable: Ray is only the simulation backend, never `ray.data`. The alert is
-dismissed as not used (analysis on #106) and `make audit` ignores the same ID. The 4
+`ray` is transitive through `flwr[simulation]`, which pins it exactly in every release
+(2.55.1 in the locked 1.42.0, 2.56.0 in 1.44 to 1.47.0). CVE-2026-126195 (fixed in 2.57.0)
+failed the required Security Audit, and no flwr release reaches the fix, so Dependabot's
+ray update cannot resolve. `[tool.uv] override-dependencies` now locks ray 2.57.x with
+flwr's markers; drop it once flwr allows ray>=2.57.
+
+This reverses the earlier "not doing" (override past a framework's equality pin risks
+breaking simulation). The risk was tested: `make smoke` completed on ray 2.57.2. The move
+off 2.55.1 also fixes GHSA-hhrp-gw25-jr43, so `make audit` no longer ignores it. The 4
 `cryptography` alerts cleared when flwr 1.40 moved to `cryptography` 50.
-
-Not doing: `[tool.uv] override-dependencies` past a framework's hard equality pin, which
-trades an unreachable advisory for a real chance of breaking simulation.
