@@ -25,9 +25,14 @@ export UV_PROJECT_ENVIRONMENT ?= .venv
 UVX := uv run --no-active --all-extras
 # Simulation Runtime settings: SuperLink state since flwr 1.28, so pass per run.
 FEDCFG := --federation-config "num-supernodes=5 client-resources-num-cpus=2 client-resources-num-gpus=0.0"
-# Advisories pip-audit may skip: each needs a reason and a recheck date. None today: the
-# pyproject [tool.uv] overrides reach the ray, datasets and fsspec fixes.
-AUDIT_IGNORES :=
+# Advisories pip-audit may skip: each needs a reason and a recheck date. The pyproject
+# [tool.uv] overrides reach the ray, datasets and fsspec fixes.
+# CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9, added 2026-12-22): pillow <=13.0.0 ImageMath I-mode
+# divide/modulo by -1 can raise SIGFPE. No fixed release yet; phalanx and its deps
+# (torchvision, transformers, matplotlib) never call PIL.ImageMath.
+# https://github.com/advisories/GHSA-rr9w-vmjp-9cg9
+# Re-check when pillow ships a fix (13.1.0 is due 2027-01-02), then bump and drop this (#151).
+AUDIT_IGNORES := GHSA-rr9w-vmjp-9cg9
 
 help:                      ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort \
