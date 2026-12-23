@@ -1,9 +1,7 @@
-"""Run-provenance manifest: the static record that makes a run reproducible + citable.
+"""Run-provenance manifest: the code, packages and config behind a run, with its metrics.
 
-Pairs with the OTel traces — the traces are the dynamic record of a run, the manifest
-is the static provenance (git commit, package versions, run config, final metrics). A
-lightweight extraction of the old app's reproducibility manifest, aimed at FAIR / IEEE
-artifact-evaluation criteria without dragging in its heavyweight system-introspection.
+Pairs with the OTel traces: they record what happened during a run, the manifest records
+what produced it (git commit, package versions, run config) and its per-round metrics.
 """
 
 from __future__ import annotations

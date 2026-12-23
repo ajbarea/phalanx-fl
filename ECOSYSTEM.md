@@ -28,7 +28,7 @@ that, plus the OpenTelemetry observability layer that is the project's different
 - **`numpy>=2`** — array interchange; transitively required across the stack, pinned
   to the 2.x line for consistency with torch 2.12 / transformers 5.
 
-## `hf` extra — model + data
+## Model + data
 
 - **`transformers>=5.10`** — HuggingFace Transformers, on the current 5.x line.
   Caveat baked into the model choice: transformers 5 is **strict about `model_type`**
@@ -42,14 +42,18 @@ that, plus the OpenTelemetry observability layer that is the project's different
   but no 4.x release fixes CVE-2026-66007, so `[tool.uv] override-dependencies` in
   `pyproject.toml` lifts the cap. Drop the override when `flwr-datasets` allows datasets 5.
 
-## `torch` extra — training, CUDA on Linux aarch64
+## Torch: CUDA on Linux aarch64, CPU elsewhere
 
 - **`torch>=2.12` + `torchvision>=0.15`** — the training path. `[tool.uv.sources]`
   routes Linux aarch64 (GH200) to the `pytorch-cu130` index and every other platform,
-  CI included, to `pytorch-cpu`, so x86 and macOS dev does not pull ~2 GB of CUDA wheels.
+  CI included, to `pytorch-cpu`, so x86 and macOS dev does not pull about 2.5 GB of NVIDIA wheels.
   Any Linux aarch64 machine gets the CUDA build, including Docker on Apple Silicon and
   arm CI runners; it runs on CPU there, at that download cost. The CPU default mirrors
   the velocity-fl convention.
+
+## `experiments` extra
+
+- **`matplotlib>=3.10`** — the figures `experiments/financial_poisoning/summarize.py` draws.
 
 ## Dev group
 
@@ -58,4 +62,6 @@ that, plus the OpenTelemetry observability layer that is the project's different
 - **`ruff` + `ty`** — lint/format + type-check (`make lint`). Floors track the sister repos.
 - **`actionlint-py`** — actionlint as a wheel, so `make lint` and CI check workflow syntax and
   expressions; GitHub runs no workflow it cannot parse and reports no failing check.
+- **`zizmor`** — security scan of the workflows (`make zizmor`, the zizmor workflow). Locked in
+  `uv.lock`, so Dependabot bumps it.
 - **`zensical`** — the documentation site generator (`make docs`).

@@ -42,8 +42,7 @@ jobs:
           save-cache: ${{ github.ref == 'refs/heads/main' }}
       - name: Verify lockfile is in sync with pyproject.toml
         run: uv lock --check
-      # ty resolves torch/transformers via allowed-unresolved-imports, so lint
-      # needs no model stack — keep it fast with the dev group only.
+      # Core dependencies (torch included) and the dev group; lint needs no extra.
       - name: Install dev dependencies
         run: uv sync --locked
       - name: ruff format
@@ -86,8 +85,7 @@ jobs:
           save-cache: ${{ github.ref == 'refs/heads/main' }}
       - name: Install dependencies (every extra)
         run: 'uv sync --locked --all-extras --python ${{ matrix.python-version }}'
-      # The extras must be on `uv run` too: without them it re-syncs to the default
-      # groups and drops torch before pytest collects. Mirrors the Makefile.
+      # --all-extras as in the Makefile: without matplotlib, test_summarize.py is skipped.
       - name: Run tests with coverage
         env:
           HF_HUB_DISABLE_TELEMETRY: '1'
@@ -97,7 +95,7 @@ jobs:
           python -m pytest --cov=phalanx --cov-report=xml
           --cov-report=term-missing --tb=short
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         if: matrix.python-version == '3.12'
         with:
           token: '${{ secrets.CODECOV_TOKEN }}'

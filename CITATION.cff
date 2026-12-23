@@ -1,21 +1,23 @@
 cff-version: 1.2.0
 message: "If you use Phalanx in your research, please cite it as below."
-title: "Phalanx: A Federated Learning Framework with Ray, Flower, and PyTorch"
-abstract: "Phalanx is a federated learning framework for Byzantine-robust aggregation and attack-simulation research, built on Ray, Flower, and PyTorch."
+title: "Phalanx: federated learning on Flower, with OpenTelemetry-native observability"
+abstract: "A federated learning research testbed on Flower: it fine-tunes LoRA adapters over IID or non-IID data and emits every round and client pass as OpenTelemetry traces and metrics. It includes label-flip and boosted-update attacks and the robust aggregation rules Krum, Multi-Krum, trimmed mean, median and Bulyan."
 type: software
 authors:
   - given-names: AJ
     family-names: Barea
     orcid: "https://orcid.org/0009-0001-7938-2376"
+    affiliation: Rochester Institute of Technology
 repository-code: "https://github.com/ajbarea/phalanx-fl"
-url: "https://github.com/ajbarea/phalanx-fl"
+url: "https://ajbarea.github.io/phalanx-fl/"
 license: MIT
 version: "0.1.0"
 keywords:
   - federated-learning
-  - byzantine-robustness
-  - attack-simulation
-  - machine-learning
-  - pytorch
   - flower
-  - ray
+  - lora
+  - opentelemetry
+  - observability
+  - byzantine-robustness
+  - label-flipping
+  - pytorch

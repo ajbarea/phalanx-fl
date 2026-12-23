@@ -1,8 +1,6 @@
 # skill-context — phalanx-fl
 
-Repo-specific facts for canonical skills under `~/.claude/skills/`. Injected
-into each skill at invocation via `!cat .claude/skill-context.md`. Update on
-toolchain / path / tooling changes.
+Repo facts the techne skills read. Update on toolchain, path or tooling changes.
 
 ## repo
 
@@ -24,12 +22,13 @@ Targets, in dependency order:
 2. `make lint` — `ruff format --check` + `ruff check` + `ty check` + `actionlint`.
 3. `make test` — `uv run --all-extras python -m pytest`.
 4. `make audit` — `pip-audit` over the locked deps.
+5. `make zizmor` — security scan of `.github/workflows/`; set `GH_TOKEN` for the online audits.
 
 "Am I ready to push" probe = `make lint` then `make test`.
 
 Do-not-run targets (long-running / external state): `make run`, `make smoke`,
 `make trace` (each spins a local SuperLink + Ray simulation and downloads IMDB),
-`make docs` (zensical serve).
+`make docs` (zensical serve), `make otel-up` / `make otel-aspire` (Docker).
 
 Tests download `google/bert_uncased_L-2_H-128_A-2` (~18 MB) from the HF Hub; set
 `HF_HUB_DISABLE_TELEMETRY=1`. The full federated run additionally downloads IMDB.
@@ -39,7 +38,8 @@ Tests download `google/bert_uncased_L-2_H-128_A-2` (~18 MB) from the HF Hub; set
 Referenced configs a CI failure can trace to:
 - `pyproject.toml`
 - `Makefile`
-- `.github/workflows/ci.yml` (lint / test / audit jobs)
+- `.github/workflows/ci.yml` (lint / test / audit / build-app-bundle jobs)
+- `.github/workflows/zizmor.yml`, `pin-check.yml`, `docs.yml`
 - `phalanx/*.py`
 
 Tool error markers (extend the default grep set):
@@ -50,12 +50,14 @@ Expected external PR checks: Codecov (see `codecov.yml`), GitGuardian.
 
 ## slop_ground_truth
 
-The app ships no recorded performance/scale baselines (the old `make baselines`
-apparatus was removed in the clean-slate). Any quantitative claim about accuracy,
-loss, round time, or payload size must trace to an actual `flwr run` or a test
-assertion — there is no in-repo numeric SoT to cite yet. Adapter-payload-size and
-round-duration metrics are a v2 ROADMAP item; until they land, treat any such
-number in prose as slop unless it is reproduced from a run in the same change.
+A figure about accuracy, loss, attack success, round time or payload size traces to a
+committed run record, or to a run or test assertion in the same change:
+- `results/global-eval-arms/*.json`: IID and Dirichlet draws on IMDB.
+- `experiments/financial_poisoning/results/`: the 54-run poisoning sweep; `summary.md` and
+  `summary.csv` are rebuilt from `runs/*.json` by `summarize.py`.
+- `experiments/banking77_pilot/results/runs/`: four single-seed runs.
+
+No committed record holds a round time or a payload size.
 
 ## fragile_docs
 
@@ -81,8 +83,8 @@ Subagent scan-area split:
 
 - config: `zensical.toml`
 - workflow: `.github/workflows/docs.yml`
-- css_files: `docs/stylesheets/extra.css`
-- js_files: `docs/javascripts/*.js`
+- css_files: `docs/stylesheets/extra.css`, `landing.css`; `shared.css` is techne's copy
+- js_files: `docs/javascripts/reveal.js`, `shared.js`, both techne's copies
 - build_command: `uv run zensical build --clean`
 - site_url: `https://ajbarea.github.io/phalanx-fl/`
 - action_pins (expected): pinned to commit SHAs; audit against the workflow for drift.

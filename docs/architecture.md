@@ -1,7 +1,7 @@
 # Architecture
 
 Phalanx is a standard Flower **app-model** application (flwr 1.42 Message API) plus
-an OpenTelemetry layer. Four modules, no framework of our own:
+an OpenTelemetry layer. Five modules, no framework of our own:
 
 | Module | Role |
 |--------|------|
@@ -9,6 +9,7 @@ an OpenTelemetry layer. Four modules, no framework of our own:
 | `phalanx/client_app.py` | `ClientApp` with `@app.train` / `@app.evaluate`. Loads the broadcast adapters into a frozen-backbone LoRA model, trains/evaluates on its partition, replies with adapters only. Partitions in `malicious-partitions` flip their training labels and may scale their update by `boost`. Wraps each pass in a client span. |
 | `phalanx/server_app.py` | `ServerApp` with `@app.main`, plus `ObservableMixin` and `build_strategy`. Builds the initial adapter state, runs `strategy.start(...)` with the configured aggregation rule, emits per-round telemetry, and scores the aggregated adapters on the global test set each round, attack success included. |
 | `phalanx/telemetry.py` | OpenTelemetry tracer/meter providers, round/client span context managers, and FL metric instruments. Exporters are pluggable: OTLP, console, or in-memory (for tests). |
+| `phalanx/provenance.py` | The run manifest: git commit and whether the tree was dirty, package versions, run config, and per-round client and global metrics, written as JSON under `runs/`. |
 
 ## One federated round
 
@@ -20,7 +21,7 @@ ServerApp.main
        global_evaluate(initial adapters)  → round 0 on the global test set       [fl.round.global_* metrics]
        for each round:
          configure_train   → broadcast adapters to sampled clients
-         ClientApp.train    → set adapters, train locally, return adapter delta   [fl.client.train span]
+         ClientApp.train    → set adapters, train locally, return the adapters    [fl.client.train span]
          aggregate_train    → the configured rule over the returned adapters
          configure_evaluate → broadcast updated adapters
          ClientApp.evaluate → evaluate locally, return loss/accuracy              [fl.client.evaluate span]

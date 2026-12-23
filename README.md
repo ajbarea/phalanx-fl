@@ -28,10 +28,10 @@ The default showcase is a federated **LoRA** fine-tune of Google's tiny BERT on 
 ```text
 $ make trace                      # local simulation, traces printed to the console
 
-[ROUND 1/3]
+[ROUND 2/3]
 aggregate_train: Received 2 results and 0 failures
 aggregate_evaluate: Received 2 results and 0 failures
-  -> Aggregated MetricRecord: {'loss': 0.67, 'accuracy': 0.62}
+  -> Aggregated MetricRecord: {'loss': 0.672, 'accuracy': 0.626}   # results/global-eval-arms/dirichlet-1.json
 # plus an `fl.round` OTel span per round (client and global loss/accuracy, participation and ESS per phase),
 # and an `fl.client.{train,evaluate}` span per participating client.
 ```
@@ -86,6 +86,7 @@ A standard Flower app-model layout:
 | `phalanx/client_app.py` | `ClientApp`: loads broadcast adapters, trains locally, replies with adapters only; malicious partitions flip labels and may boost their update; wraps each pass in a client span |
 | `phalanx/server_app.py` | `ServerApp` + `ObservableMixin`: FedAvg or a Flower robust rule (Krum, Multi-Krum, Trimmed-Mean, Median, Bulyan) over adapters; scores the aggregated adapters on the global test set; emits an `fl.round` span + client and global loss/accuracy, participation and ESS each round |
 | `phalanx/telemetry.py` | OpenTelemetry layer: tracer/meter providers, round/client spans, FL metrics; OTLP / console / in-memory exporters |
+| `phalanx/provenance.py` | Run manifest: git commit, package versions, run config and per-round metrics as JSON under `runs/` |
 
 **Stack:** [Flower](https://flower.ai) (Message API + Simulation Engine) · [PyTorch](https://pytorch.org) + [HuggingFace Transformers](https://huggingface.co/docs/transformers) + [PEFT/LoRA](https://huggingface.co/docs/peft) · [flwr-datasets](https://flower.ai/docs/datasets/) · [OpenTelemetry](https://opentelemetry.io) · [uv](https://docs.astral.sh/uv/) + [Ruff](https://docs.astral.sh/ruff/) + [ty](https://docs.astral.sh/ty/)
 
@@ -105,7 +106,7 @@ Run config lives in `pyproject.toml` under `[tool.flwr.app.config]`, overridable
 | `dirichlet-alpha` | `0.5` | lower means more label skew |
 | `local-epochs` | `1` | local epochs per round |
 | `fraction-train` / `fraction-evaluate` | `0.1` | client sampling fractions |
-| `global-eval-size` | `0` | rows of the dataset's `test` split scored server-side each round and at round 0; `0` = all 25,000, about 6 min a pass on CPU |
+| `global-eval-size` | `0` | rows of the dataset's `test` split scored server-side each round and at round 0; `0` = all rows (25,000 for IMDB), slow on CPU |
 | `otel-service-name` | `phalanx-fl` | OTel `service.name` resource attribute |
 | `text-column` | `text` | dataset column holding the text |
 | `lora-target-modules` | `""` | comma-separated LoRA layers (`q_lin,v_lin` for DistilBERT); empty = PEFT default |
