@@ -3,11 +3,11 @@
 ## Prerequisites
 
 - [uv](https://docs.astral.sh/uv/) (Python package manager)
-- Python 3.12 or 3.13
+- Python 3.12 to 3.14; CI tests 3.12 and 3.13
 
 No GPU is required. PyTorch comes from the CPU index on every platform except Linux
 aarch64, which gets the CUDA 13 build for the GH200 nodes. That build runs on CPU too,
-at the cost of about 2 GB of CUDA wheels; Docker on Apple Silicon is Linux aarch64.
+at the cost of about 2.5 GB of NVIDIA wheels beside torch; Docker on Apple Silicon is Linux aarch64.
 
 ## Install
 
@@ -27,6 +27,9 @@ make trace       # run with OpenTelemetry traces printed to the console
 
 The first run downloads the model (`google/bert_uncased_L-2_H-128_A-2`, ~18 MB) and
 the IMDB dataset, then trains on CPU. Subsequent runs reuse the cache.
+
+A finished run writes a manifest, `runs/run-<timestamp>.json` (gitignored): git commit,
+package versions, run config, and each round's client-side and global metrics.
 
 ## Federation setup (flwr 1.42)
 
@@ -81,12 +84,14 @@ Each round produces an `fl.round` span (attributes: `fl.round`, `fl.loss`,
 `fl.evaluate_clients`, `fl.train_ess`, `fl.evaluate_ess`, `fl.failures`) and the matching
 `fl.round.*` metrics; each
 participating client produces an `fl.client.train` or
-`fl.client.evaluate` span and `fl.client.*` metrics.
+`fl.client.evaluate` span and `fl.client.*` metrics. Round durations, message sizes and
+failures are described in [Architecture](architecture.md#the-opentelemetry-layer).
 
 ## Develop
 
 ```bash
 make lint        # ruff format --check + ruff check + ty + actionlint
+make zizmor      # GitHub Actions security scan
 make test        # pytest
 make audit       # pip-audit
 ```

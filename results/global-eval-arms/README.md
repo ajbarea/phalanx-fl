@@ -8,7 +8,8 @@ federation (5 supernodes, 2 CPUs each, CPU torch). Flower samples clients withou
 so draws differ only in which clients each round trains and evaluates on; the initial
 adapters are seeded and identical.
 
-Each draw, from the worktree root, with a SuperLink started from the same checkout:
+Each draw, from a checkout of that tag (`main` has since dropped the `hf` and `torch`
+extras), with a SuperLink started from the same checkout:
 
 ```bash
 uv run --no-active --extra hf --extra torch flwr run . local --stream \

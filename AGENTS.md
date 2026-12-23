@@ -9,6 +9,7 @@ Phalanx is a federated-learning testbed on the current Flower (`flwr`) app-model
 ```bash
 make sync   # uv sync --all-extras
 make lint   # ruff format --check, ruff check, ty, actionlint
+make zizmor # security scan of the workflows
 make test   # the suite; downloads a small BERT from the Hugging Face Hub
 make audit  # pip-audit over the locked dependencies
 ```
