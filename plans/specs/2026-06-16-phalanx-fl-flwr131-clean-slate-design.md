@@ -40,10 +40,6 @@ OTel-native FL instrumentation — there is no out-of-box flwr↔OTel integratio
 - Integration smoke via flwr's Simulation Engine: a tiny 2-client / 2-round run asserting rounds complete and metrics populate.
 - Sister CI conventions (lint / ty / test / audit / pin-check) + the auto-merge fleet (already wired in this repo).
 
-## Portfolio context
-
-phalanx-fl (Python, latest-flwr app-model) and **velocity-fl** (Rust core) are complementary FL-systems vehicles; findings from both feed AJ's research (logged in `papers/`). The OTel observability layer and the non-IID heterogeneity harness are the most paper-able angles.
-
 ## Open / revisit
 
 - Repo clean-slate vs. new repo — chose clean-slate (inherits sister tooling).

@@ -144,5 +144,3 @@ Phalanx's reason to exist is staying current with Flower. When `flwr`,
 exists to compensate for a now-closed gap and collapse what no longer earns its keep
 (the inverse of speculative-generality YAGNI: this polices *existing* code as the
 ecosystem moves). Fires on external releases, not a fixed schedule.
-
-Observability here is a systems contribution, not a new algorithm.

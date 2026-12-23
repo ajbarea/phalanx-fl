@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use Phalanx in your research, please cite it as below."
-title: "phalanx-fl: federated learning on Flower, with OpenTelemetry-native observability"
+title: "Phalanx: federated learning on Flower, with OpenTelemetry-native observability"
 abstract: "A federated learning research testbed on Flower: it fine-tunes LoRA adapters over IID or non-IID data and emits every round and client pass as OpenTelemetry traces and metrics. It includes label-flip and boosted-update attacks and the robust aggregation rules Krum, Multi-Krum, trimmed mean, median and Bulyan."
 type: software
 authors:

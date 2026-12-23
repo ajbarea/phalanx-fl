@@ -4,7 +4,7 @@ The current slice only. `ROADMAP.md` holds the plan and the findings from shippe
 
 ## Now
 
-No feature slice is open. The v2 observability line shipped on 2026-10-04 (#119, #120).
+No feature slice is open. The v2 observability line shipped on 2026-10-04 (#119, #120, #121).
 
 The last changes were dependency and CI upkeep:
 
@@ -28,4 +28,5 @@ change to flwr, ray or the app config also needs `make smoke`. Read its result f
 `Received N results and 0 failures`, as `AGENTS.md` explains.
 
 A run installs its own environment from `pyproject.toml`, so its package versions can differ
-from `uv.lock`. The run manifest under `runs/` records the ones it used.
+from `uv.lock`. The run manifest under `runs/` records the versions it used for flwr,
+flwr-datasets, torch, transformers and peft; ray and datasets are not among them.
