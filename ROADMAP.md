@@ -8,7 +8,7 @@ tiny BERT on non-IID sentiment data, aggregating **only the adapters**.
 > **Why it exists:** ride the current `flwr` release always (Message API,
 > `flwr-datasets`, HF/PEFT, OTLP), adapting the app to Flower rather than pinning
 > Flower back. The OTel-native round/client traces + FL metrics are the part Flower
-> doesn't ship out of the box — the systems angle worth writing up.
+> doesn't ship out of the box.
 
 **Authoritative references** — check these before design decisions:
 - [Flower Framework](https://flower.ai/docs/framework/) · [Message API](https://flower.ai/docs/framework/how-to-upgrade-to-message-api.html) · [Flower configuration](https://flower.ai/docs/framework/ref-flower-configuration.html)
@@ -29,7 +29,7 @@ The app-model core: `task.py` (HF+LoRA model, `flwr-datasets` non-IID), `client_
 - [x] Clean-slate sweep — removed the retrofitted `intellifl` app + old infra; rebuilt Makefile/CI/docs around `flwr run` + ruff/ty/pytest.
 - [x] Quickstart docs — `flwr run`, the OTLP/Jaeger setup, console traces, the config knobs.
 - [x] Deterministic client training — `set_seed` keys Python/NumPy/torch per `(round, client, seed)` and disables nondeterministic CUDA kernels, so each client's local training replays.
-- [ ] Run-level replay — Flower samples clients with `random.sample` over node IDs that are random per run; the server seeds it (`set_seed(server_entropy(seed))`), but the pool it draws from differs, so one config picks different clients each run (the three identical Dirichlet runs in `results/global-eval-arms/` ended at client accuracy 0.563, 0.709 and 0.352). Needs a seeded sampler ordered by `partition-id` and a test that two runs match round for round (the reproducibility floor a systems paper needs).
+- [ ] Run-level replay — Flower samples clients with `random.sample` over node IDs that are random per run; the server seeds it (`set_seed(server_entropy(seed))`), but the pool it draws from differs, so one config picks different clients each run (the three identical Dirichlet runs in `results/global-eval-arms/` ended at client accuracy 0.563, 0.709 and 0.352). Needs a seeded sampler ordered by `partition-id` and a test that two runs match round for round.
 - [x] OTel flush on exit — `shutdown_telemetry` force-flushes the OTLP buffers (and runs at `atexit`), so the final round's spans/metrics aren't dropped when the process exits.
 - [x] Run-provenance manifest — `phalanx/provenance.py` writes a per-run JSON (git SHA + branch, package versions, run-config, per-round metrics) beside the trace: the static half of the reproducibility story (FAIR / IEEE artifact criteria).
 
@@ -115,16 +115,13 @@ The Gerrit review corpus and its measurement instruments now live in their own r
 [`ajbarea/sphragis`](https://github.com/ajbarea/sphragis), along with the spec and the plans.
 
 They were built here and moved on 2026-09-13. The reason is a policy conflict rather than
-tidiness: this repo's standing invariant is to ride the latest Flower release, and a paper
+tidiness: this repo's standing invariant is to ride the latest Flower release, and a research
 artifact has to reproduce years from now. Two release policies cannot share one lockfile, and
 the strain was already showing in Dependabot alerts pinned by `flwr` on code that never
 imported `flwr`.
 
 `provenance.py` keeps `provenance_header()`; sphragis copied it rather than depending on this
 repo.
-
-RQ2 federates adapters on this repo's Flower stack. That dependency is deliberately not built
-yet and gets decided when RQ2 starts.
 
 ---
 
@@ -148,28 +145,4 @@ exists to compensate for a now-closed gap and collapse what no longer earns its 
 (the inverse of speculative-generality YAGNI: this polices *existing* code as the
 ecosystem moves). Fires on external releases, not a fixed schedule.
 
----
-
-## Paper positioning
-
-SoT is `papers/LINEAGE.md` (read it; don't duplicate). Two distinct things now live here,
-and they are not the same paper.
-
-**The Flower/OTel testbed is not its own paper.** It folds into the systems / benchmark
-line (P1 / the future `federated-forge`) framed strictly as **systems + reproducibility**,
-never a novel FL/anomaly algorithm (that is the lab's PID-MADE line — cite and disclose
-it). The OTel-native observability is the contribution worth writing up.
-
-**P4 moved with the corpus.** The MSR 2027 registered report on whether organizations leave a
-learnable fingerprint in code review is now `sphragis`'s paper, drafted in
-`papers/org-fingerprint/STAGE1-SKELETON.md`. This repo is cited by it as the Flower stack RQ2
-would federate on, not as the apparatus.
-
-**Nearest rolling neighbour, do not overclaim against it.** Martian's Code Review Bench
-(March 2026) is already a monthly-versioned, continuously refreshed code-review benchmark
-over 200,000+ GitHub PRs. So "first rolling code-review benchmark" is not available. It
-differs on all three axes that matter here: it scores **issue identification** by
-precision/recall against a curated gold set rather than **refinement** by exact match, it
-uses an LLM judge, and it does not partition by organization. It is an industry lab
-release, not peer reviewed. Cite it; claim the organization partition and the declared
-provenance boundary, not the rolling collection.
+Observability here is a systems contribution, not a new algorithm.
