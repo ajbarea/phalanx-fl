@@ -1,7 +1,7 @@
 """phalanx-fl: model (HF transformer + LoRA), data (flwr-datasets non-IID), train/eval.
 
-Anchored on Flower's quickstart-huggingface example (flwr 1.36 app-model), adapted to:
-  - LoRA adapters via PEFT (only the adapters are federated — tiny, privacy-preserving);
+Anchored on Flower's quickstart-huggingface example, adapted to:
+  - LoRA adapters via PEFT (only the adapters and the classification head are federated);
   - non-IID partitioning via flwr-datasets' DirichletPartitioner (IID available as a fallback);
   - an optional label-flip data-poisoning attack;
   - a global test set, the dataset's own ``test`` split, which the partitioner never sees,

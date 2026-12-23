@@ -22,7 +22,7 @@
 .DEFAULT_GOAL := help
 
 export UV_PROJECT_ENVIRONMENT ?= .venv
-# Run inside the project env with the model/data stack present (torch + HF).
+# Run inside the project env with every extra installed.
 UVX := uv run --no-active --all-extras
 # Simulation Runtime settings: SuperLink state since flwr 1.28, so pass per run.
 FEDCFG := --federation-config "num-supernodes=5 client-resources-num-cpus=2 client-resources-num-gpus=0.0"

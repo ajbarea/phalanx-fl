@@ -1,9 +1,9 @@
 """OTel-native FL observability: round/client spans + FL metrics.
 
-phalanx's differentiator over stock Flower. The server's ``ObservableFedAvg`` opens a
-span per FL round and records aggregated loss/accuracy/participation; clients open a
-span per local train/evaluate pass. Exporters are pluggable: an OTLP endpoint
-(``OTEL_EXPORTER_OTLP_ENDPOINT``) in production, injected in-memory exporters in tests.
+The server's ``ObservableMixin`` opens a span per FL round and records aggregated
+loss/accuracy/participation; clients open a span per local train/evaluate pass. Spans and
+metrics go to an OTLP endpoint (``OTEL_EXPORTER_OTLP_ENDPOINT``), the console, or the
+in-memory exporters tests inject.
 
 Providers are kept module-local (not on the OTel globals) so tests can re-initialise
 between cases without the "Overriding current provider is not allowed" warning.
@@ -75,7 +75,7 @@ def init_telemetry(
 
     Tests inject ``span_exporter`` / ``metric_reader`` (in-memory). Otherwise each signal
     follows the spec's ``OTEL_TRACES_EXPORTER`` / ``OTEL_METRICS_EXPORTER`` (see
-    ``_exporter``), and OTLP exports only when ``OTEL_EXPORTER_OTLP_ENDPOINT`` (or
+    ``_exporters``), and OTLP exports only when ``OTEL_EXPORTER_OTLP_ENDPOINT`` (or
     ``otlp_endpoint``) is set: with neither, telemetry is recorded but not exported.
     """
     global _tracer, _meter, _instruments, _atexit_registered

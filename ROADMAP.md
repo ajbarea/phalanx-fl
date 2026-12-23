@@ -75,8 +75,8 @@ use lands.
   spans the whole round (`configure_train` → `aggregate_evaluate`); its W3C
   `traceparent` rides the broadcast `ConfigRecord`, and each client extracts it so its
   `fl.client.{train,evaluate}` span is a *child* of the round span. Server + all client
-  spans land in a single trace, viewable end-to-end in Jaeger. The genuinely novel
-  OTel↔FL piece (Flower ships no such bridge). `phalanx/telemetry.py` `traceparent_for`
+  spans land in a single trace, viewable end-to-end in Jaeger. Flower ships no
+  such bridge. `phalanx/telemetry.py` `traceparent_for`
   / `context_from_traceparent`.
 - [x] **Aggregation-weight ESS, per phase — `fl.round.train_ess` / `fl.round.evaluate_ess`.**
   Kish's `(Σwᵢ)²/Σwᵢ²` over the `num-examples` weights FedAvg actually aggregates by:

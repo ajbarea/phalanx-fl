@@ -44,7 +44,7 @@ BASE = {
     "attack-start-round": ATTACK_START,
 }
 
-# One bank in twelve, as on the slide. "boosted" also scales its update by the
+# One bank in twelve. "boosted" also scales its update by the
 # number of banks, the classic model-replacement move (Bagdasaryan et al., 2020).
 SCENARIOS: dict[str, dict[str, object]] = {
     "clean": {},
