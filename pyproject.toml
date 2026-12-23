@@ -41,13 +41,14 @@ experiments = ["matplotlib>=3.10"]
 
 [dependency-groups]
 dev = [
-    "pytest>=9.0.3",
+    "pytest>=9.2.0",
     "pytest-asyncio>=1.4",
     "pytest-cov>=6.0",
     "hypothesis>=6.150",
     "pip-audit",
     "actionlint-py>=1.7.12",
-    "ruff>=0.16.8",
+    "zizmor>=1.33.1",
+    "ruff>=0.17.7",
     "ty>=1.5,<1.6",
     "zensical>=0.0.63",
 ]

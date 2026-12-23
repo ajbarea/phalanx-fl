@@ -5,6 +5,7 @@
 ## Common targets:
 ##   make sync     Install dependencies (every extra + dev group)
 ##   make lint     ruff format --check + ruff check + ty + actionlint
+##   make zizmor   Security scan of the GitHub Actions workflows
 ##   make test     Run the test suite
 ##   make smoke    Fast 2-round federated simulation (sanity check)
 ##   make run      Full federated simulation (flwr run, streamed)
@@ -17,7 +18,7 @@
 ## Simulation knobs: app config via --run-config 'num-server-rounds=5 partitioner="iid"';
 ## federation size via --federation-config 'num-supernodes=10' (see FEDCFG below).
 
-.PHONY: help sync lint fmt test test-cov run smoke trace otel-up otel-aspire otel-down audit docs clean
+.PHONY: help sync lint zizmor fmt test test-cov run smoke trace otel-up otel-aspire otel-down audit docs clean
 .DEFAULT_GOAL := help
 
 export UV_PROJECT_ENVIRONMENT ?= .venv
@@ -46,6 +47,9 @@ lint:                      ## ruff format check + ruff lint + ty type-check + ac
 	uv run --no-active ruff check .
 	uv run --no-active ty check
 	uv run --no-active actionlint
+
+zizmor:                    ## Security scan of .github/workflows/ (online audits need GH_TOKEN)
+	uv run --no-active zizmor .github/workflows/
 
 fmt:                       ## Apply ruff formatting + autofixes
 	uv run --no-active ruff format .
