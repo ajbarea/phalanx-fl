@@ -525,10 +525,22 @@ def build_strategy(cfg: Any, global_evaluate: GlobalEvaluator | None = None) -> 
     return observable(**kwargs)
 
 
+_PARTITIONERS = ("dirichlet", "iid")
+_ATTACKS = ("label-flip", "none")
+
+
+def check_names(cfg: Any) -> None:
+    """Refuse an unknown ``partitioner`` or ``attack``: a client would silently run the default."""
+    for key, known in (("partitioner", _PARTITIONERS), ("attack", _ATTACKS)):
+        if cfg[key] not in known:
+            raise ValueError(f"unknown {key} {cfg[key]!r}; choose from {list(known)}")
+
+
 @app.main()
 def main(grid: Grid, context: Context) -> None:
     """Federate LoRA adapters with the configured strategy; observe every round over OTLP."""
     cfg: Any = context.run_config  # flwr config values are a broad union; read as Any
+    check_names(cfg)
     init_telemetry(service_name=str(cfg["otel-service-name"]))
     # The seed fixes the initial adapters, so round 0 is the same in every run of one seed
     # and the scenarios of a sweep pair up.
