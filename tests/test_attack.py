@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import math
+import tomllib
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
 import pytest
 import torch
 from flwr.serverapp.strategy import Bulyan, FedAvg, FedTrimmedAvg, MultiKrum
 
+from phalanx import server_app
 from phalanx.client_app import attack_for, boost_update, is_malicious
 from phalanx.server_app import ObservableFedAvg, ObservableMixin, build_strategy, outlier_rank
 from phalanx.task import attack_success_rate, flip_labels
@@ -104,3 +109,39 @@ def test_build_strategy_passes_rule_parameters() -> None:
 def test_build_strategy_rejects_unknown_names() -> None:
     with pytest.raises(ValueError, match="unknown strategy"):
         build_strategy(_cfg("fedsgd"))
+
+
+def _start(monkeypatch: pytest.MonkeyPatch, **settings: object) -> None:
+    """Run the ServerApp's main on the shipped config with ``settings`` on top, up to the model."""
+
+    def started(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("the run started")
+
+    monkeypatch.setattr(server_app, "init_telemetry", lambda **_kwargs: None)
+    monkeypatch.setattr(server_app, "get_model", started)
+    pyproject = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())
+    context: Any = SimpleNamespace(
+        run_config={**pyproject["tool"]["flwr"]["app"]["config"], **settings}
+    )
+    grid: Any = None
+    server_app.main(grid, context)
+
+
+@pytest.mark.parametrize(
+    ("setting", "typo", "valid"),
+    [("partitioner", "dirichelt", "'dirichlet', 'iid'"), ("attack", "lable-flip", "'label-flip'")],
+)
+def test_a_misspelled_name_stops_the_run_before_it_starts(
+    monkeypatch: pytest.MonkeyPatch, setting: str, typo: str, valid: str
+) -> None:
+    with pytest.raises(ValueError, match=rf"unknown {setting} '{typo}'; choose from \[{valid}"):
+        _start(monkeypatch, **{setting: typo})
+
+
+@pytest.mark.parametrize("partitioner", ["dirichlet", "iid"])
+@pytest.mark.parametrize("attack", ["none", "label-flip"])
+def test_every_documented_name_starts_the_run(
+    monkeypatch: pytest.MonkeyPatch, partitioner: str, attack: str
+) -> None:
+    with pytest.raises(RuntimeError, match="the run started"):
+        _start(monkeypatch, partitioner=partitioner, attack=attack)
