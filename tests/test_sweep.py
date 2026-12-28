@@ -1,0 +1,266 @@
+"""Validation of sweep result manifests before they are accepted as done."""
+
+from __future__ import annotations
+
+import importlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+EXPERIMENT = REPO / "experiments" / "financial_poisoning"
+
+
+@pytest.fixture(scope="module")
+def sweep() -> ModuleType:
+    sys.path.insert(0, str(EXPERIMENT))
+    try:
+        return importlib.import_module("sweep")
+    finally:
+        sys.path.remove(str(EXPERIMENT))
+
+
+def _valid_manifest(
+    sweep: ModuleType,
+    *,
+    scenario: str = "clean",
+    strategy: str = "fedavg",
+    seed: int = 0,
+    rounds: int | None = None,
+    client_failures: dict[str, Any] | None = None,
+    skipped_rounds: list[int] | None = None,
+) -> dict[str, Any]:
+    total_rounds = sweep.ROUNDS if rounds is None else rounds
+    scenario_cfg = {
+        k: v.strip('"') if isinstance(v, str) else v for k, v in sweep.SCENARIOS[scenario].items()
+    }
+    run_config: dict[str, Any] = {
+        "num-server-rounds": total_rounds,
+        "strategy": strategy,
+        "seed": seed,
+        "attack": scenario_cfg.get("attack", "none"),
+        "malicious-partitions": scenario_cfg.get("malicious-partitions", ""),
+        "boost": scenario_cfg.get("boost", 1.0),
+        **sweep.STRATEGIES[strategy],
+    }
+    return {
+        "run_config": run_config,
+        "global_metrics": {str(r): {"loss": 0.5, "accuracy": 0.8} for r in range(total_rounds + 1)},
+        "client_failures": {} if client_failures is None else client_failures,
+        "aggregation_skipped_rounds": [] if skipped_rounds is None else skipped_rounds,
+    }
+
+
+def _patch_sweep_paths(
+    monkeypatch: pytest.MonkeyPatch, sweep: ModuleType, tmp_path: Path
+) -> tuple[Path, Path]:
+    runs_dir = tmp_path / "runs"
+    results_runs = tmp_path / "results" / "runs"
+    monkeypatch.setattr(sweep, "ROOT", tmp_path)
+    monkeypatch.setattr(sweep, "RESULTS", tmp_path / "results")
+    monkeypatch.setattr(sweep, "RUNS", results_runs)
+    return runs_dir, results_runs
+
+
+def test_run_one_saves_a_valid_manifest(
+    monkeypatch: pytest.MonkeyPatch, sweep: ModuleType, tmp_path: Path
+) -> None:
+    runs_dir, results_runs = _patch_sweep_paths(monkeypatch, sweep, tmp_path)
+    results_runs.mkdir(parents=True)
+    payload = _valid_manifest(sweep, scenario="flip-boosted", strategy="multikrum", seed=2)
+
+    def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        runs_dir.mkdir(parents=True, exist_ok=True)
+        (runs_dir / "run-2026-12-28T00-00-00.json").write_text(json.dumps(payload))
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(sweep.subprocess, "run", fake_run)
+    out = sweep.run_one("flip-boosted", "multikrum", 2)
+    assert out == results_runs / "flip-boosted__multikrum__s2.json"
+    assert out.exists()
+
+
+@pytest.mark.parametrize(
+    ("reason", "override"),
+    [
+        ("client failures", {"client_failures": {"3": {"timeout": 1}}}),
+        ("skipped", {"skipped_rounds": [4]}),
+        ("scenario", {"scenario": "flip"}),
+        ("rule", {"strategy": "krum"}),
+        ("seed", {"seed": 1}),
+    ],
+)
+def test_run_one_rejects_bad_manifest_and_never_copies_it(
+    monkeypatch: pytest.MonkeyPatch,
+    sweep: ModuleType,
+    tmp_path: Path,
+    reason: str,
+    override: dict[str, Any],
+) -> None:
+    runs_dir, results_runs = _patch_sweep_paths(monkeypatch, sweep, tmp_path)
+    results_runs.mkdir(parents=True)
+    payload = _valid_manifest(sweep, **override)
+
+    def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        runs_dir.mkdir(parents=True, exist_ok=True)
+        (runs_dir / "run-2026-12-28T00-00-01.json").write_text(json.dumps(payload))
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(sweep.subprocess, "run", fake_run)
+    with pytest.raises(RuntimeError) as exc_info:
+        sweep.run_one("clean", "fedavg", 0)
+
+    msg = str(exc_info.value).lower()
+    assert "clean__fedavg__s0" in msg
+    assert reason in msg
+    assert not (results_runs / "clean__fedavg__s0.json").exists()
+
+
+def test_run_one_rejects_empty_and_cutoff_manifests(
+    monkeypatch: pytest.MonkeyPatch, sweep: ModuleType, tmp_path: Path
+) -> None:
+    runs_dir, results_runs = _patch_sweep_paths(monkeypatch, sweep, tmp_path)
+    results_runs.mkdir(parents=True)
+
+    # Empty file.
+    def fake_empty(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        runs_dir.mkdir(parents=True, exist_ok=True)
+        (runs_dir / "run-empty.json").write_text("")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(sweep.subprocess, "run", fake_empty)
+    with pytest.raises(RuntimeError, match="clean__fedavg__s0"):
+        sweep.run_one("clean", "fedavg", 0)
+    assert not (results_runs / "clean__fedavg__s0.json").exists()
+
+    # Cut-off JSON.
+    def fake_truncated_json(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        (runs_dir / "run-trunc.json").write_text('{"run_config": ')
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(sweep.subprocess, "run", fake_truncated_json)
+    with pytest.raises(RuntimeError, match="clean__fedavg__s0"):
+        sweep.run_one("clean", "fedavg", 0)
+    assert not (results_runs / "clean__fedavg__s0.json").exists()
+
+    # Cut-off run: missing the final round.
+    incomplete = _valid_manifest(sweep)
+    del incomplete["global_metrics"][str(sweep.ROUNDS)]
+
+    def fake_missing_round(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        (runs_dir / "run-incomplete.json").write_text(json.dumps(incomplete))
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(sweep.subprocess, "run", fake_missing_round)
+    with pytest.raises(RuntimeError, match="clean__fedavg__s0"):
+        sweep.run_one("clean", "fedavg", 0)
+    assert not (results_runs / "clean__fedavg__s0.json").exists()
+
+
+def test_validate_manifest_rejects_missing_file(sweep: ModuleType, tmp_path: Path) -> None:
+    missing = tmp_path / "does-not-exist.json"
+    with pytest.raises(RuntimeError) as exc_info:
+        sweep.validate_manifest(
+            missing, cell="clean__fedavg__s0", scenario="clean", strategy="fedavg", seed=0
+        )
+    assert "clean__fedavg__s0" in str(exc_info.value)
+
+
+def test_main_refuses_to_skip_a_broken_existing_result(
+    monkeypatch: pytest.MonkeyPatch, sweep: ModuleType, tmp_path: Path
+) -> None:
+    _, results_runs = _patch_sweep_paths(monkeypatch, sweep, tmp_path)
+    results_runs.mkdir(parents=True)
+    bad = _valid_manifest(sweep, client_failures={"1": {"timeout": 2}})
+    (results_runs / "clean__fedavg__s0.json").write_text(json.dumps(bad))
+
+    monkeypatch.setattr(
+        sys, "argv", ["sweep.py", "--seeds", "0", "--scenarios", "clean", "--strategies", "fedavg"]
+    )
+    with pytest.raises(RuntimeError, match="clean__fedavg__s0"):
+        sweep.main()
+
+
+def test_main_retries_failed_cell_and_skips_valid_cell(
+    monkeypatch: pytest.MonkeyPatch, sweep: ModuleType, tmp_path: Path
+) -> None:
+    runs_dir, results_runs = _patch_sweep_paths(monkeypatch, sweep, tmp_path)
+    results_runs.mkdir(parents=True)
+    calls = 0
+
+    def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        nonlocal calls
+        calls += 1
+        runs_dir.mkdir(parents=True, exist_ok=True)
+        payload = (
+            _valid_manifest(sweep, client_failures={"2": {"oom": 1}})
+            if calls == 1
+            else _valid_manifest(sweep)
+        )
+        (runs_dir / f"run-{calls}.json").write_text(json.dumps(payload))
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(sweep.subprocess, "run", fake_run)
+    monkeypatch.setattr(
+        sys, "argv", ["sweep.py", "--seeds", "0", "--scenarios", "clean", "--strategies", "fedavg"]
+    )
+
+    with pytest.raises(RuntimeError, match="clean__fedavg__s0"):
+        sweep.main()
+    assert not (results_runs / "clean__fedavg__s0.json").exists()
+
+    # Second run retries (not skipped) and succeeds; third run skips without running subprocess.
+    assert sweep.main() == 0
+    assert calls == 2
+    assert (results_runs / "clean__fedavg__s0.json").exists()
+    assert sweep.main() == 0
+    assert calls == 2
+
+
+def test_validate_manifest_rejects_bool_seed_and_empty_metrics(
+    sweep: ModuleType, tmp_path: Path
+) -> None:
+    bool_seed = _valid_manifest(sweep, seed=1)
+    bool_seed["run_config"]["seed"] = True
+    p1 = tmp_path / "bool_seed.json"
+    p1.write_text(json.dumps(bool_seed))
+    with pytest.raises(RuntimeError, match="seed"):
+        sweep.validate_manifest(
+            p1, cell="clean__fedavg__s1", scenario="clean", strategy="fedavg", seed=1
+        )
+
+    empty_metrics = _valid_manifest(sweep)
+    empty_metrics["global_metrics"] = {}
+    p2 = tmp_path / "empty_metrics.json"
+    p2.write_text(json.dumps(empty_metrics))
+    with pytest.raises(RuntimeError, match="missing round metrics"):
+        sweep.validate_manifest(
+            p2, cell="clean__fedavg__s0", scenario="clean", strategy="fedavg", seed=0
+        )
+
+
+def test_all_64_committed_result_files_pass(sweep: ModuleType) -> None:
+    sweep_files = sorted(
+        list((REPO / "experiments" / "financial_poisoning" / "results" / "runs").glob("*.json"))
+        + list((REPO / "experiments" / "banking77_pilot" / "results" / "runs").glob("*.json"))
+    )
+    eval_files = sorted((REPO / "results" / "global-eval-arms").glob("*.json"))
+    assert len(sweep_files) + len(eval_files) == 64
+
+    for path in sweep_files:
+        scenario, strategy, seed_str = path.stem.split("__")
+        sweep.validate_manifest(
+            path,
+            cell=path.stem,
+            scenario=scenario,
+            strategy=strategy,
+            seed=int(seed_str.removeprefix("s")),
+        )
+
+    for path in eval_files:
+        sweep.validate_manifest(path, cell=path.stem)
