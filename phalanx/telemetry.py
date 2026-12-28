@@ -7,7 +7,7 @@ in-memory exporters tests inject.
 
 Providers are kept module-local (not on the OTel globals) so tests can shut down and
 re-initialise between cases without the "Overriding current provider is not allowed"
-warning; within a process, ``init_telemetry`` sets up once (thread-safe, reset on fork).
+warning; within a process, ``init_telemetry`` sets up once (thread-safe).
 """
 
 from __future__ import annotations
@@ -42,28 +42,13 @@ _ROUND_DURATION_BUCKETS = [float(2**k) for k in range(0, 14)]  # 1 s .. 8192 s
 _MESSAGE_SIZE_BUCKETS = [float(2**k) for k in range(4, 31)]  # 16 B .. 1 GiB
 
 _init_lock = threading.Lock()
-_initialized_pid: int | None = None
+_initialized = False
 _tracer: Any = None
 _meter: Any = None
 _instruments: dict[str, Any] = {}
 _providers: list[Any] = []  # tracer + meter providers, flushed on shutdown
 _atexit_registered = False
 _propagator = TraceContextTextMapPropagator()  # W3C trace-context across the FL boundary
-
-
-def _reset_after_fork() -> None:
-    """Drop inherited providers and lock state in a forked child so it sets up fresh."""
-    global _init_lock, _initialized_pid, _tracer, _meter, _instruments
-    _init_lock = threading.Lock()
-    _initialized_pid = None
-    _tracer = None
-    _meter = None
-    _instruments = {}
-    _providers.clear()
-
-
-if hasattr(os, "register_at_fork"):
-    os.register_at_fork(after_in_child=_reset_after_fork)
 
 
 _EXPORTERS = ("otlp", "console", "none")
@@ -91,18 +76,17 @@ def init_telemetry(
     metric_reader: MetricReader | None = None,
     otlp_endpoint: str | None = None,
 ) -> None:
-    """Configure tracing + metrics once per process (thread-safe, reset after fork).
+    """Configure tracing + metrics once per process (thread-safe).
 
     Tests inject ``span_exporter`` / ``metric_reader`` (in-memory). Otherwise each signal
     follows the spec's ``OTEL_TRACES_EXPORTER`` / ``OTEL_METRICS_EXPORTER`` (see
     ``_exporters``), and OTLP exports only when ``OTEL_EXPORTER_OTLP_ENDPOINT`` (or
     ``otlp_endpoint``) is set: with neither, telemetry is recorded but not exported.
     """
-    global _tracer, _meter, _instruments, _atexit_registered, _initialized_pid
+    global _tracer, _meter, _instruments, _atexit_registered, _initialized
 
-    pid = os.getpid()
     with _init_lock:
-        if _initialized_pid == pid:
+        if _initialized:
             return
 
         resource = Resource.create({"service.name": service_name})
@@ -187,9 +171,9 @@ def init_telemetry(
         if not _atexit_registered:
             atexit.register(shutdown_telemetry)
             _atexit_registered = True
-        # multiprocessing.Process skips atexit on exit; Finalize covers forked/spawned workers.
+        # multiprocessing.Process skips atexit on exit; Finalize covers spawned workers.
         mp_util.Finalize(None, shutdown_telemetry, exitpriority=0)
-        _initialized_pid = pid
+        _initialized = True
 
 
 def shutdown_telemetry() -> None:
@@ -198,11 +182,11 @@ def shutdown_telemetry() -> None:
     Called automatically at process exit and explicitly by the ServerApp so the
     final round's OTLP spans/metrics are exported rather than dropped from the buffer.
     """
-    global _initialized_pid, _tracer, _meter, _instruments
+    global _initialized, _tracer, _meter, _instruments
     with _init_lock:
         providers = list(_providers)
         _providers.clear()
-        _initialized_pid = None
+        _initialized = False
         _tracer = None
         _meter = None
         _instruments = {}
@@ -212,7 +196,7 @@ def shutdown_telemetry() -> None:
 
 
 def _ensure_init() -> None:
-    if _initialized_pid != os.getpid():
+    if not _initialized:
         init_telemetry()
 
 

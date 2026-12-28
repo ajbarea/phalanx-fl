@@ -76,7 +76,7 @@ metrics.
 
 `telemetry.py` keeps its tracer/meter providers module-local (off the OTel globals)
 so tests can shut down and re-initialise between cases; within a process,
-`init_telemetry` sets up once (thread-safe, reset after `fork`). It chooses an exporter per
+`init_telemetry` sets up once (thread-safe). It chooses an exporter per
 signal:
 
 - an injected in-memory exporter (unit tests),

@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import threading
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -197,9 +198,17 @@ def test_init_telemetry_is_thread_safe(monkeypatch: pytest.MonkeyPatch) -> None:
     shutdown_telemetry()
 
 
-def test_init_telemetry_reinitializes_after_fork_and_flushes_on_exit() -> None:
-    script = """
-import multiprocessing as mp, os, sys
+def test_telemetry_has_no_fork_reset_hook() -> None:
+    assert not hasattr(telemetry, "_reset_after_fork")
+    assert "fork" not in (telemetry.__doc__ or "").lower()
+    assert "fork" not in (init_telemetry.__doc__ or "").lower()
+
+
+def test_exit_flush_runs_for_atexit_and_spawned_process(tmp_path: Path) -> None:
+    script = tmp_path / "run_spawn.py"
+    script.write_text(
+        """
+import multiprocessing as mp
 from phalanx.telemetry import init_telemetry, record_client_metrics
 
 def child():
@@ -209,37 +218,30 @@ def child():
 if __name__ == "__main__":
     init_telemetry()
     record_client_metrics(partition_id=0, phase="train", num_examples=10, loss=0.5)
-    p = mp.get_context("fork").Process(target=child)
+    p = mp.get_context("spawn").Process(target=child)
     p.start()
-    p.join(timeout=10)
+    p.join(timeout=15)
     assert p.exitcode == 0, f"child exited {p.exitcode}"
-
-    pid = os.fork()
-    if pid == 0:
-        # Rely on _ensure_init() after fork and atexit on sys.exit().
-        record_client_metrics(partition_id=2, phase="train", num_examples=30, loss=0.1)
-        sys.exit(0)
-    _, status = os.waitpid(pid, 0)
-    assert os.waitstatus_to_exitcode(status) == 0
 """
+    )
     env = {
         **os.environ,
         "OTEL_METRICS_EXPORTER": "console",
         "OTEL_TRACES_EXPORTER": "none",
     }
     proc = subprocess.run(
-        [sys.executable, "-c", script],
+        [sys.executable, str(script)],
         env=env,
         capture_output=True,
         text=True,
-        timeout=15,
+        timeout=20,
         check=True,
     )
     points = [
         (dp["attributes"]["fl.partition_id"], dp["attributes"]["fl.phase"], dp["value"])
         for dp in _parse_console_metrics(proc.stdout, "fl.client.examples")
     ]
-    assert sorted(points) == [(0, "train", 10), (1, "evaluate", 20), (2, "train", 30)]
+    assert sorted(points) == [(0, "train", 10), (1, "evaluate", 20)]
 
 
 def test_trace_context_bridges_round_span_to_client_span() -> None:
