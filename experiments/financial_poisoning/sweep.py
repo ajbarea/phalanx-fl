@@ -102,6 +102,32 @@ def _matches_value(actual: Any, expected: object) -> bool:
     return actual == expected
 
 
+def failures_known(manifest: dict[str, Any]) -> bool:
+    """Whether the manifest explicitly records both failure-tracking fields."""
+    return "client_failures" in manifest and "aggregation_skipped_rounds" in manifest
+
+
+def _check_failure_field(
+    manifest: dict[str, Any],
+    key: str,
+    expected_type: type[dict[str, Any]] | type[list[Any]],
+    *,
+    label: str,
+    path: Path,
+    allow_legacy: bool,
+) -> None:
+    if key not in manifest:
+        if not allow_legacy:
+            raise RuntimeError(f"{label}: missing {key} in {path}")
+        return
+    value = manifest[key]
+    if not isinstance(value, expected_type):
+        raise RuntimeError(f"{label}: invalid {key} in {path}")
+    if value:
+        desc = key.replace("_", " ")
+        raise RuntimeError(f"{label}: {desc} recorded ({value})")
+
+
 def validate_manifest(
     path: Path,
     *,
@@ -109,6 +135,7 @@ def validate_manifest(
     scenario: str | None = None,
     strategy: str | None = None,
     seed: int | None = None,
+    allow_legacy: bool = False,
 ) -> dict[str, Any]:
     """Read and validate a run manifest before accepting it as a completed cell."""
     label = cell or path.name
@@ -127,17 +154,22 @@ def validate_manifest(
     if not isinstance(manifest, dict):
         raise RuntimeError(f"{label}: expected JSON object in {path}")
 
-    failures = manifest.get("client_failures")
-    if failures is not None and not isinstance(failures, dict):
-        raise RuntimeError(f"{label}: invalid client_failures in {path}")
-    if failures:
-        raise RuntimeError(f"{label}: client failures recorded ({failures})")
-
-    skipped = manifest.get("aggregation_skipped_rounds")
-    if skipped is not None and not isinstance(skipped, list):
-        raise RuntimeError(f"{label}: invalid aggregation_skipped_rounds in {path}")
-    if skipped:
-        raise RuntimeError(f"{label}: skipped aggregation rounds {skipped}")
+    _check_failure_field(
+        manifest,
+        "client_failures",
+        dict,
+        label=label,
+        path=path,
+        allow_legacy=allow_legacy,
+    )
+    _check_failure_field(
+        manifest,
+        "aggregation_skipped_rounds",
+        list,
+        label=label,
+        path=path,
+        allow_legacy=allow_legacy,
+    )
 
     run_config = manifest.get("run_config")
     if not isinstance(run_config, dict):
@@ -220,15 +252,33 @@ def main() -> int:
     args = parser.parse_args()
     RUNS.mkdir(parents=True, exist_ok=True)
     cells = [(sc, st, sd) for sd in args.seeds for sc in args.scenarios for st in args.strategies]
+    unknown_failures: list[str] = []
     for i, (scenario, strategy, seed) in enumerate(cells, 1):
         out = RUNS / f"{scenario}__{strategy}__s{seed}.json"
         if out.exists():
-            validate_manifest(out, cell=out.stem, scenario=scenario, strategy=strategy, seed=seed)
-            print(f"[{i}/{len(cells)}] skip {out.name}", flush=True)
+            manifest = validate_manifest(
+                out,
+                cell=out.stem,
+                scenario=scenario,
+                strategy=strategy,
+                seed=seed,
+                allow_legacy=True,
+            )
+            if failures_known(manifest):
+                print(f"[{i}/{len(cells)}] skip {out.name}", flush=True)
+            else:
+                unknown_failures.append(out.name)
+                print(f"[{i}/{len(cells)}] skip {out.name} (failures unknown)", flush=True)
             continue
         start = time.monotonic()
         run_one(scenario, strategy, seed)
         print(f"[{i}/{len(cells)}] {out.name} {time.monotonic() - start:.0f}s", flush=True)
+    if unknown_failures:
+        print(
+            f"Summary: {len(unknown_failures)} skipped file(s) have failures unknown "
+            "(missing client_failures or aggregation_skipped_rounds).",
+            flush=True,
+        )
     return 0
 
 

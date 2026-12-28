@@ -33,6 +33,7 @@ from sweep import (
     RUNS,
     SCENARIOS,
     STRATEGIES,
+    failures_known,
 )
 
 FIGURES = RESULTS / "figures"
@@ -201,6 +202,9 @@ def summarize(cells: Cells) -> list[dict[str, Any]]:
                 ),
                 # Control: its median rank while still honest (rounds before ATTACK_START).
                 "attacker_honest_rank_median": statistics.median(honest) if honest else None,
+                "failures": (
+                    "0 recorded" if all(failures_known(m) for m in runs) else "failures unknown"
+                ),
             }
         )
     return rows
@@ -232,14 +236,18 @@ def write_tables(rows: list[dict[str, Any]]) -> None:
         writer.writerow(
             ["scenario", "rule", "seeds"]
             + [f"{m}_pct_{s}" for m in metrics for s in ("median", "min", "max")]
-            + ["attacker_farthest_share_pct", "attacker_honest_rank_median"]
+            + ["attacker_farthest_share_pct", "attacker_honest_rank_median", "failures"]
         )
         for r in rows:
             share, honest = r["attacker_farthest_share_pct"], r["attacker_honest_rank_median"]
             writer.writerow(
                 [r["scenario"], r["rule"], r["seeds"]]
                 + [f"{v:.2f}" for m in metrics for v in r[m]]
-                + ["" if share is None else f"{share:.1f}", "" if honest is None else f"{honest:g}"]
+                + [
+                    "" if share is None else f"{share:.1f}",
+                    "" if honest is None else f"{honest:g}",
+                    r["failures"],
+                ]
             )
 
     head = [
@@ -247,18 +255,25 @@ def write_tables(rows: list[dict[str, Any]]) -> None:
         f" mean attack success, rounds {ATTACK_START}-{ROUNDS} (%) |"
         f" mean accuracy, rounds {ATTACK_START}-{ROUNDS} (%) |"
         f" attack rounds attacker was farthest of {NUM_CLIENTS} (%) |"
-        f" attacker's median rank, honest rounds 1-{ATTACK_START - 1} |",
-        "|---|---|---|---|---|---|---|---|---|",
+        f" attacker's median rank, honest rounds 1-{ATTACK_START - 1} | failures |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     body = [
         f"| {LABELS[r['scenario']]} | {RULE_LABELS[r['rule']]} | {r['seeds']} |"
         f" {_fmt(r['final_accuracy'])} | {_fmt(r['final_attack_success'])} |"
         f" {_fmt(r['mean_attack_success_attack_rounds'])} |"
         f" {_fmt(r['mean_accuracy_attack_rounds'])} | {_rank(r)} |"
-        f" {_honest(r)} |"
+        f" {_honest(r)} | {r['failures']} |"
         for r in rows
     ]
-    (RESULTS / "summary.md").write_text("\n".join(head + body) + "\n")
+    has_unknown_failures = any(r["failures"] == "failures unknown" for r in rows)
+    md_lines = head + body
+    if has_unknown_failures:
+        md_lines.append(
+            '\nNote: "failures unknown" marks manifests without '
+            "`client_failures` or `aggregation_skipped_rounds`."
+        )
+    (RESULTS / "summary.md").write_text("\n".join(md_lines) + "\n")
 
     seeds = sorted({r["seeds"] for r in rows})
     tex = [
@@ -282,6 +297,12 @@ def write_tables(rows: list[dict[str, Any]]) -> None:
             f" {_tex(r['final_attack_success'])} &"
             f" {_tex(r['mean_attack_success_attack_rounds'])} \\\\"
             for r in group
+        ]
+    if has_unknown_failures:
+        tex += [
+            "\\midrule",
+            "\\multicolumn{4}{l}{\\emph{Note: failures unknown "
+            "(manifests lack failure fields).}} \\\\",
         ]
     tex += ["\\bottomrule", "\\end{tabular}", "\\endgroup"]
     (RESULTS / "summary.tex").write_text("\n".join(tex) + "\n")

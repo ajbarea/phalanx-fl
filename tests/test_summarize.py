@@ -56,3 +56,35 @@ def test_setting_refuses_manifests_that_disagree(summarize: ModuleType, other: A
 def test_attacker_counts_come_from_the_scenarios(summarize: ModuleType) -> None:
     assert summarize._attackers("clean") == 0
     assert summarize._attackers("flip") == 1
+
+
+def test_summarize_reports_legacy_manifests_as_failures_unknown(
+    monkeypatch: pytest.MonkeyPatch, summarize: ModuleType, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(summarize, "RESULTS", tmp_path)
+    rounds = 20
+    metrics = {
+        str(r): {"loss": 0.5, "accuracy": 0.8, "attack_success_rate": 0.1}
+        for r in range(rounds + 1)
+    }
+    legacy = {
+        "_seed": 0,
+        "run_config": {"model-name": "m", "dataset": "d"},
+        "global_metrics": metrics,
+        "attacker_outlier_rank": {},
+    }
+    clean = {
+        **legacy,
+        "client_failures": {},
+        "aggregation_skipped_rounds": [],
+    }
+
+    rows = summarize.summarize({("clean", "fedavg"): [legacy], ("flip", "fedavg"): [clean]})
+    summarize.write_tables(rows)
+
+    md = (tmp_path / "summary.md").read_text().lower()
+    csv_text = (tmp_path / "summary.csv").read_text().lower()
+    tex = (tmp_path / "summary.tex").read_text().lower()
+    assert "failures unknown" in md
+    assert "failures unknown" in csv_text
+    assert "failures unknown" in tex

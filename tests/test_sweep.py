@@ -260,7 +260,70 @@ def test_all_64_committed_result_files_pass(sweep: ModuleType) -> None:
             scenario=scenario,
             strategy=strategy,
             seed=int(seed_str.removeprefix("s")),
+            allow_legacy=True,
         )
 
     for path in eval_files:
-        sweep.validate_manifest(path, cell=path.stem)
+        sweep.validate_manifest(path, cell=path.stem, allow_legacy=True)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("client_failures", "__MISSING__"),
+        ("client_failures", None),
+        ("aggregation_skipped_rounds", "__MISSING__"),
+        ("aggregation_skipped_rounds", None),
+    ],
+)
+def test_run_one_rejects_missing_or_null_failure_fields(
+    monkeypatch: pytest.MonkeyPatch,
+    sweep: ModuleType,
+    tmp_path: Path,
+    field: str,
+    value: Any,
+) -> None:
+    runs_dir, results_runs = _patch_sweep_paths(monkeypatch, sweep, tmp_path)
+    results_runs.mkdir(parents=True)
+    payload = _valid_manifest(sweep)
+    if value == "__MISSING__":
+        del payload[field]
+    else:
+        payload[field] = value
+
+    def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        runs_dir.mkdir(parents=True, exist_ok=True)
+        (runs_dir / "run-missing.json").write_text(json.dumps(payload))
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(sweep.subprocess, "run", fake_run)
+    with pytest.raises(RuntimeError, match="clean__fedavg__s0"):
+        sweep.run_one("clean", "fedavg", 0)
+    assert not (results_runs / "clean__fedavg__s0.json").exists()
+
+
+def test_main_reports_legacy_saved_file_as_failures_unknown(
+    monkeypatch: pytest.MonkeyPatch,
+    sweep: ModuleType,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _, results_runs = _patch_sweep_paths(monkeypatch, sweep, tmp_path)
+    results_runs.mkdir(parents=True)
+    legacy = _valid_manifest(sweep)
+    del legacy["client_failures"]
+    del legacy["aggregation_skipped_rounds"]
+    (results_runs / "clean__fedavg__s0.json").write_text(json.dumps(legacy))
+
+    monkeypatch.setattr(
+        sys, "argv", ["sweep.py", "--seeds", "0", "--scenarios", "clean", "--strategies", "fedavg"]
+    )
+    assert sweep.main() == 0
+    out = capsys.readouterr().out.lower()
+    assert "failures unknown" in out
+
+    # Explicit null in a saved file is still rejected, never treated as unknown.
+    legacy["client_failures"] = None
+    (results_runs / "clean__fedavg__s0.json").write_text(json.dumps(legacy))
+    with pytest.raises(RuntimeError, match="clean__fedavg__s0"):
+        sweep.main()
