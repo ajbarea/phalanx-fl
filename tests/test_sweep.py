@@ -392,3 +392,38 @@ def test_validate_manifest_allows_missing_global_eval_size_only_for_legacy(
         allow_legacy=True,
     )
     assert "global-eval-size" not in loaded["run_config"]
+
+
+def test_main_checks_all_saved_files_before_running_and_tells_what_to_do(
+    monkeypatch: pytest.MonkeyPatch, sweep: ModuleType, tmp_path: Path
+) -> None:
+    runs_dir, results_runs = _patch_sweep_paths(monkeypatch, sweep, tmp_path)
+    results_runs.mkdir(parents=True)
+    bad_path = results_runs / "clean__krum__s0.json"
+    bad = _valid_manifest(sweep, strategy="krum", client_failures={"1": {"oom": 1}})
+    bad_path.write_text(json.dumps(bad))
+
+    calls = 0
+
+    def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        nonlocal calls
+        calls += 1
+        runs_dir.mkdir(parents=True, exist_ok=True)
+        (runs_dir / f"run-{calls}.json").write_text(json.dumps(_valid_manifest(sweep)))
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(sweep.subprocess, "run", fake_run)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["sweep.py", "--seeds", "0", "--scenarios", "clean", "--strategies", "fedavg", "krum"],
+    )
+
+    with pytest.raises(RuntimeError) as exc_info:
+        sweep.main()
+
+    msg = str(exc_info.value)
+    assert calls == 0
+    assert str(bad_path) in msg
+    assert "move or delete" in msg.lower()
+    assert bad_path.exists()

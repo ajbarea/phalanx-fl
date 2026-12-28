@@ -259,11 +259,14 @@ def main() -> int:
     args = parser.parse_args()
     RUNS.mkdir(parents=True, exist_ok=True)
     cells = [(sc, st, sd) for sd in args.seeds for sc in args.scenarios for st in args.strategies]
-    unknown_failures: list[str] = []
-    for i, (scenario, strategy, seed) in enumerate(cells, 1):
+    saved: dict[Path, dict[str, Any]] = {}
+    bad_saved: list[str] = []
+    for scenario, strategy, seed in cells:
         out = RUNS / f"{scenario}__{strategy}__s{seed}.json"
-        if out.exists():
-            manifest = validate_manifest(
+        if not out.exists():
+            continue
+        try:
+            saved[out] = validate_manifest(
                 out,
                 cell=out.stem,
                 scenario=scenario,
@@ -271,7 +274,19 @@ def main() -> int:
                 seed=seed,
                 allow_legacy=True,
             )
-            if failures_known(manifest):
+        except RuntimeError as exc:
+            bad_saved.append(f"{out}: {exc}")
+    if bad_saved:
+        raise RuntimeError(
+            "Invalid saved result file(s); move or delete before rerunning:\n  "
+            + "\n  ".join(bad_saved)
+        )
+
+    unknown_failures: list[str] = []
+    for i, (scenario, strategy, seed) in enumerate(cells, 1):
+        out = RUNS / f"{scenario}__{strategy}__s{seed}.json"
+        if out in saved:
+            if failures_known(saved[out]):
                 print(f"[{i}/{len(cells)}] skip {out.name}", flush=True)
             else:
                 unknown_failures.append(out.name)
