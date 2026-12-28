@@ -88,3 +88,43 @@ def test_summarize_reports_legacy_manifests_as_failures_unknown(
     assert "failures unknown" in md
     assert "failures unknown" in csv_text
     assert "failures unknown" in tex
+
+
+def test_load_rejects_manifest_with_client_failures(
+    monkeypatch: pytest.MonkeyPatch, summarize: ModuleType, tmp_path: Path
+) -> None:
+    import sweep
+
+    monkeypatch.setattr(summarize, "RUNS", tmp_path)
+    base_cfg = {k: v.strip('"') if isinstance(v, str) else v for k, v in sweep.BASE.items()}
+    bad = {
+        "run_config": {
+            **base_cfg,
+            "strategy": "bulyan",
+            "seed": 0,
+            "attack": "none",
+            "malicious-partitions": "",
+            "boost": 1.0,
+            **sweep.STRATEGIES["bulyan"],
+        },
+        "global_metrics": {
+            str(r): {"loss": 0.5, "accuracy": 0.8, "attack_success_rate": 0.1}
+            for r in range(sweep.ROUNDS + 1)
+        },
+        "client_failures": {"9": {"oom": 12}},
+        "aggregation_skipped_rounds": [],
+    }
+    import json
+
+    (tmp_path / "clean__bulyan__s0.json").write_text(json.dumps(bad))
+    with pytest.raises(RuntimeError, match="client failures"):
+        summarize.load()
+
+
+def test_load_accepts_all_committed_sweep_runs(summarize: ModuleType) -> None:
+    cells = summarize.load()
+    assert sum(len(runs) for runs in cells.values()) == (
+        len(summarize.SCENARIOS) * len(summarize.STRATEGIES) * 3
+    )
+    rows = summarize.summarize(cells)
+    assert all(r["failures"] == "failures unknown" for r in rows)

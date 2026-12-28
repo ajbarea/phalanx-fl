@@ -16,7 +16,6 @@ manifest; nothing is retyped.
 from __future__ import annotations
 
 import csv
-import json
 import statistics
 from collections import defaultdict
 from typing import Any
@@ -34,6 +33,7 @@ from sweep import (
     SCENARIOS,
     STRATEGIES,
     failures_known,
+    validate_manifest,
 )
 
 FIGURES = RESULTS / "figures"
@@ -69,8 +69,16 @@ def load() -> Cells:
     cells: Cells = defaultdict(list)
     for path in sorted(RUNS.glob("*__*__s*.json")):
         scenario, strategy, seed = path.stem.split("__")
-        manifest = json.loads(path.read_text())
-        manifest["_seed"] = int(seed.removeprefix("s"))
+        seed_num = int(seed.removeprefix("s"))
+        manifest = validate_manifest(
+            path,
+            cell=path.stem,
+            scenario=scenario,
+            strategy=strategy,
+            seed=seed_num,
+            allow_legacy=True,
+        )
+        manifest["_seed"] = seed_num
         cells[(scenario, strategy)].append(manifest)
     return cells
 
