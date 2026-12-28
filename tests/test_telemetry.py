@@ -198,6 +198,29 @@ def test_init_telemetry_is_thread_safe(monkeypatch: pytest.MonkeyPatch) -> None:
     shutdown_telemetry()
 
 
+def test_later_init_with_different_service_or_exporter_warns_once(
+    monkeypatch: pytest.MonkeyPatch, recwarn: pytest.WarningsRecorder
+) -> None:
+    monkeypatch.setenv("OTEL_TRACES_EXPORTER", "none")
+    monkeypatch.setenv("OTEL_METRICS_EXPORTER", "console")
+    init_telemetry(service_name="svc-a")
+
+    # Identical re-init emits no warning.
+    init_telemetry(service_name="svc-a")
+    assert not [w for w in recwarn if "svc-a" in str(w.message)]
+
+    # Different service name and exporter emits one warning naming both sides.
+    monkeypatch.setenv("OTEL_METRICS_EXPORTER", "none")
+    init_telemetry(service_name="svc-b")
+    init_telemetry(service_name="svc-b")
+
+    matching = [w for w in recwarn if "svc-a" in str(w.message) and "svc-b" in str(w.message)]
+    assert len(matching) == 1
+    msg = str(matching[0].message)
+    assert "console" in msg
+    assert "none" in msg
+
+
 def test_telemetry_has_no_fork_reset_hook() -> None:
     assert not hasattr(telemetry, "_reset_after_fork")
     assert "fork" not in (telemetry.__doc__ or "").lower()

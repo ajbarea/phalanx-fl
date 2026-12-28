@@ -43,6 +43,8 @@ _MESSAGE_SIZE_BUCKETS = [float(2**k) for k in range(4, 31)]  # 16 B .. 1 GiB
 
 _init_lock = threading.Lock()
 _initialized = False
+_active_config: tuple[str, tuple[str, ...], tuple[str, ...], str | None] | None = None
+_warned_reinit: set[tuple[str, tuple[str, ...], tuple[str, ...], str | None]] = set()
 _tracer: Any = None
 _meter: Any = None
 _instruments: dict[str, Any] = {}
@@ -83,19 +85,42 @@ def init_telemetry(
     ``_exporters``), and OTLP exports only when ``OTEL_EXPORTER_OTLP_ENDPOINT`` (or
     ``otlp_endpoint``) is set: with neither, telemetry is recorded but not exported.
     """
-    global _tracer, _meter, _instruments, _atexit_registered, _initialized
+    global _tracer, _meter, _instruments, _atexit_registered, _initialized, _active_config
 
     with _init_lock:
+        endpoint = otlp_endpoint or os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+        traces = frozenset() if span_exporter is not None else _exporters("OTEL_TRACES_EXPORTER")
+        metrics = frozenset() if metric_reader is not None else _exporters("OTEL_METRICS_EXPORTER")
+        trace_key = (
+            ("injected",) if span_exporter is not None else (tuple(sorted(traces)) or ("none",))
+        )
+        metric_key = (
+            ("injected",) if metric_reader is not None else (tuple(sorted(metrics)) or ("none",))
+        )
+        requested = (service_name, trace_key, metric_key, endpoint)
         if _initialized:
+            if (
+                _active_config is not None
+                and requested != _active_config
+                and requested not in _warned_reinit
+            ):
+                _warned_reinit.add(requested)
+                act_svc, act_tr, act_mt, act_ep = _active_config
+                warnings.warn(
+                    f"init_telemetry ignored: active (service_name={act_svc!r}, "
+                    f"traces={','.join(act_tr)}, metrics={','.join(act_mt)}, "
+                    f"endpoint={act_ep!r}) differs from requested "
+                    f"(service_name={service_name!r}, traces={','.join(trace_key)}, "
+                    f"metrics={','.join(metric_key)}, endpoint={endpoint!r})",
+                    stacklevel=2,
+                )
             return
 
         resource = Resource.create({"service.name": service_name})
-        endpoint = otlp_endpoint or os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
 
         # shutdown_on_exit=False: we own shutdown via shutdown_telemetry (explicit + our
         # exit hooks), so the providers don't also self-register a double-fire atexit.
         tracer_provider = TracerProvider(resource=resource, shutdown_on_exit=False)
-        traces = frozenset() if span_exporter is not None else _exporters("OTEL_TRACES_EXPORTER")
         if span_exporter is not None:
             tracer_provider.add_span_processor(SimpleSpanProcessor(span_exporter))
         if "console" in traces:
@@ -112,7 +137,6 @@ def init_telemetry(
             )
         _tracer = tracer_provider.get_tracer("phalanx")
 
-        metrics = frozenset() if metric_reader is not None else _exporters("OTEL_METRICS_EXPORTER")
         readers: list[MetricReader] = []
         if metric_reader is not None:
             readers.append(metric_reader)
@@ -173,6 +197,7 @@ def init_telemetry(
             _atexit_registered = True
         # multiprocessing.Process skips atexit on exit; Finalize covers spawned workers.
         mp_util.Finalize(None, shutdown_telemetry, exitpriority=0)
+        _active_config = requested
         _initialized = True
 
 
@@ -182,10 +207,12 @@ def shutdown_telemetry() -> None:
     Called automatically at process exit and explicitly by the ServerApp so the
     final round's OTLP spans/metrics are exported rather than dropped from the buffer.
     """
-    global _initialized, _tracer, _meter, _instruments
+    global _initialized, _active_config, _tracer, _meter, _instruments
     with _init_lock:
         providers = list(_providers)
         _providers.clear()
+        _warned_reinit.clear()
+        _active_config = None
         _initialized = False
         _tracer = None
         _meter = None
