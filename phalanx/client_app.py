@@ -132,7 +132,10 @@ def train(msg: Message, context: Context) -> Message:
             lr=float(cfg["learning-rate"]),
         )
         record_client_metrics(
-            partition_id=partition_id, num_examples=sample_count(trainloader), loss=loss
+            partition_id=partition_id,
+            phase="train",
+            num_examples=sample_count(trainloader),
+            loss=loss,
         )
 
     state = {k: v.cpu() for k, v in get_adapter_state(model).items()}
@@ -180,7 +183,10 @@ def evaluate(msg: Message, context: Context) -> Message:
         model.to(device)
         loss, accuracy = test_fn(model, testloader, device=device)
         record_client_metrics(
-            partition_id=partition_id, num_examples=sample_count(testloader), loss=loss
+            partition_id=partition_id,
+            phase="evaluate",
+            num_examples=sample_count(testloader),
+            loss=loss,
         )
 
     content = RecordDict(

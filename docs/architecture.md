@@ -75,7 +75,8 @@ metrics.
 ## The OpenTelemetry layer
 
 `telemetry.py` keeps its tracer/meter providers module-local (off the OTel globals)
-so tests can re-initialise between cases. `init_telemetry` chooses an exporter per
+so tests can shut down and re-initialise between cases; within a process,
+`init_telemetry` sets up once (thread-safe, reset after `fork`). It chooses an exporter per
 signal:
 
 - an injected in-memory exporter (unit tests),
@@ -94,7 +95,8 @@ phase: `fl.train_clients` and `fl.train_ess` describe the replies that produced 
 adapters, `fl.evaluate_clients`
 and `fl.evaluate_ess` the replies behind `fl.loss` / `fl.accuracy`.
 Client-side, each pass emits an `fl.client.train` or
-`fl.client.evaluate` span and `fl.client.examples` / `fl.client.loss` metrics.
+`fl.client.evaluate` span and `fl.client.examples` / `fl.client.loss` metrics tagged with
+`fl.partition_id` and `fl.phase` (`train` | `evaluate`).
 
 Each round also records `fl.round.duration` (histogram, `s`), read from the round span's own
 start and end, and each message's size as `fl.message.size` (histogram, `By`) with

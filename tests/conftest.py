@@ -7,6 +7,15 @@ from collections.abc import Iterator
 
 import pytest
 
+from phalanx.telemetry import shutdown_telemetry
+
+
+@pytest.fixture(autouse=True)
+def _reset_telemetry() -> Iterator[None]:
+    """Shut down and reset module-local telemetry between tests."""
+    yield
+    shutdown_telemetry()
+
 
 @pytest.fixture(autouse=True, scope="session")
 def _no_git_env() -> Iterator[None]:

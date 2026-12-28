@@ -5,17 +5,20 @@ loss/accuracy/participation; clients open a span per local train/evaluate pass. 
 metrics go to an OTLP endpoint (``OTEL_EXPORTER_OTLP_ENDPOINT``), the console, or the
 in-memory exporters tests inject.
 
-Providers are kept module-local (not on the OTel globals) so tests can re-initialise
-between cases without the "Overriding current provider is not allowed" warning.
+Providers are kept module-local (not on the OTel globals) so tests can shut down and
+re-initialise between cases without the "Overriding current provider is not allowed"
+warning; within a process, ``init_telemetry`` sets up once (thread-safe, reset on fork).
 """
 
 from __future__ import annotations
 
 import atexit
 import os
+import threading
 import warnings
 from collections.abc import Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
+from multiprocessing import util as mp_util
 from typing import Any
 
 from opentelemetry.sdk.metrics import MeterProvider
@@ -38,12 +41,29 @@ _ROUND_DURATION_BUCKETS = [float(2**k) for k in range(0, 14)]  # 1 s .. 8192 s
 # From an evaluate reply's few metrics (tens of bytes) to LoRA payloads of hundreds of MiB.
 _MESSAGE_SIZE_BUCKETS = [float(2**k) for k in range(4, 31)]  # 16 B .. 1 GiB
 
+_init_lock = threading.Lock()
+_initialized_pid: int | None = None
 _tracer: Any = None
 _meter: Any = None
 _instruments: dict[str, Any] = {}
-_providers: list[Any] = []  # tracer + meter providers, for force-flush on shutdown
+_providers: list[Any] = []  # tracer + meter providers, flushed on shutdown
 _atexit_registered = False
 _propagator = TraceContextTextMapPropagator()  # W3C trace-context across the FL boundary
+
+
+def _reset_after_fork() -> None:
+    """Drop inherited providers and lock state in a forked child so it sets up fresh."""
+    global _init_lock, _initialized_pid, _tracer, _meter, _instruments
+    _init_lock = threading.Lock()
+    _initialized_pid = None
+    _tracer = None
+    _meter = None
+    _instruments = {}
+    _providers.clear()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_reset_after_fork)
 
 
 _EXPORTERS = ("otlp", "console", "none")
@@ -71,112 +91,128 @@ def init_telemetry(
     metric_reader: MetricReader | None = None,
     otlp_endpoint: str | None = None,
 ) -> None:
-    """Configure tracing + metrics.
+    """Configure tracing + metrics once per process (thread-safe, reset after fork).
 
     Tests inject ``span_exporter`` / ``metric_reader`` (in-memory). Otherwise each signal
     follows the spec's ``OTEL_TRACES_EXPORTER`` / ``OTEL_METRICS_EXPORTER`` (see
     ``_exporters``), and OTLP exports only when ``OTEL_EXPORTER_OTLP_ENDPOINT`` (or
     ``otlp_endpoint``) is set: with neither, telemetry is recorded but not exported.
     """
-    global _tracer, _meter, _instruments, _atexit_registered
+    global _tracer, _meter, _instruments, _atexit_registered, _initialized_pid
 
-    resource = Resource.create({"service.name": service_name})
-    endpoint = otlp_endpoint or os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+    pid = os.getpid()
+    with _init_lock:
+        if _initialized_pid == pid:
+            return
 
-    # shutdown_on_exit=False: we own shutdown via shutdown_telemetry (explicit + our
-    # single atexit), so the providers don't also self-register a double-fire atexit.
-    tracer_provider = TracerProvider(resource=resource, shutdown_on_exit=False)
-    traces = frozenset() if span_exporter is not None else _exporters("OTEL_TRACES_EXPORTER")
-    if span_exporter is not None:
-        tracer_provider.add_span_processor(SimpleSpanProcessor(span_exporter))
-    if "console" in traces:
-        from opentelemetry.sdk.trace.export import ConsoleSpanExporter
+        resource = Resource.create({"service.name": service_name})
+        endpoint = otlp_endpoint or os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
 
-        tracer_provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter()))
-    if "otlp" in traces and endpoint:
-        from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import (
-            OTLPSpanExporter,
+        # shutdown_on_exit=False: we own shutdown via shutdown_telemetry (explicit + our
+        # exit hooks), so the providers don't also self-register a double-fire atexit.
+        tracer_provider = TracerProvider(resource=resource, shutdown_on_exit=False)
+        traces = frozenset() if span_exporter is not None else _exporters("OTEL_TRACES_EXPORTER")
+        if span_exporter is not None:
+            tracer_provider.add_span_processor(SimpleSpanProcessor(span_exporter))
+        if "console" in traces:
+            from opentelemetry.sdk.trace.export import ConsoleSpanExporter
+
+            tracer_provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter()))
+        if "otlp" in traces and endpoint:
+            from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import (
+                OTLPSpanExporter,
+            )
+
+            tracer_provider.add_span_processor(
+                BatchSpanProcessor(OTLPSpanExporter(endpoint=endpoint))
+            )
+        _tracer = tracer_provider.get_tracer("phalanx")
+
+        metrics = frozenset() if metric_reader is not None else _exporters("OTEL_METRICS_EXPORTER")
+        readers: list[MetricReader] = []
+        if metric_reader is not None:
+            readers.append(metric_reader)
+        if "console" in metrics:
+            from opentelemetry.sdk.metrics.export import ConsoleMetricExporter
+
+            readers.append(PeriodicExportingMetricReader(ConsoleMetricExporter()))
+        if "otlp" in metrics and endpoint:
+            from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import (
+                OTLPMetricExporter,
+            )
+
+            readers.append(PeriodicExportingMetricReader(OTLPMetricExporter(endpoint=endpoint)))
+        meter_provider = MeterProvider(
+            resource=resource, metric_readers=readers, shutdown_on_exit=False
         )
+        _meter = meter_provider.get_meter("phalanx")
 
-        tracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=endpoint)))
-    _tracer = tracer_provider.get_tracer("phalanx")
-
-    metrics = frozenset() if metric_reader is not None else _exporters("OTEL_METRICS_EXPORTER")
-    readers: list[MetricReader] = []
-    if metric_reader is not None:
-        readers.append(metric_reader)
-    if "console" in metrics:
-        from opentelemetry.sdk.metrics.export import ConsoleMetricExporter
-
-        readers.append(PeriodicExportingMetricReader(ConsoleMetricExporter()))
-    if "otlp" in metrics and endpoint:
-        from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import (
-            OTLPMetricExporter,
-        )
-
-        readers.append(PeriodicExportingMetricReader(OTLPMetricExporter(endpoint=endpoint)))
-    meter_provider = MeterProvider(
-        resource=resource, metric_readers=readers, shutdown_on_exit=False
-    )
-    _meter = meter_provider.get_meter("phalanx")
-
-    # Metrics carry ``fl.round`` as an attribute, so each round is its own series; the
-    # count is bounded by num-server-rounds, far below the SDK's per-metric limit.
-    _instruments = {
-        "round_loss": _meter.create_gauge("fl.round.loss", unit="1"),
-        "round_accuracy": _meter.create_gauge("fl.round.accuracy", unit="1"),
-        "round_train_clients": _meter.create_gauge("fl.round.train_clients", unit="{client}"),
-        "round_evaluate_clients": _meter.create_gauge("fl.round.evaluate_clients", unit="{client}"),
-        "round_train_ess": _meter.create_gauge("fl.round.train_ess", unit="{client}"),
-        "round_evaluate_ess": _meter.create_gauge("fl.round.evaluate_ess", unit="{client}"),
-        "round_failures": _meter.create_counter("fl.round.failures", unit="{failure}"),
-        "round_global_loss": _meter.create_gauge("fl.round.global_loss", unit="1"),
-        "round_global_accuracy": _meter.create_gauge("fl.round.global_accuracy", unit="1"),
-        "round_duration": _meter.create_histogram(
-            "fl.round.duration",
-            unit="s",
-            description="Wall time of a round, from configure_train to the end of its span.",
-            explicit_bucket_boundaries_advisory=_ROUND_DURATION_BUCKETS,
-        ),
-        "message_size": _meter.create_histogram(
-            "fl.message.size",
-            unit="By",
-            description=(
-                "Record payload bytes of one message, as Flower's count_bytes counts them "
-                "(keys and array serialization metadata included). Not network bytes."
+        # Metrics carry ``fl.round`` as an attribute, so each round is its own series; the
+        # count is bounded by num-server-rounds, far below the SDK's per-metric limit.
+        _instruments = {
+            "round_loss": _meter.create_gauge("fl.round.loss", unit="1"),
+            "round_accuracy": _meter.create_gauge("fl.round.accuracy", unit="1"),
+            "round_train_clients": _meter.create_gauge("fl.round.train_clients", unit="{client}"),
+            "round_evaluate_clients": _meter.create_gauge(
+                "fl.round.evaluate_clients", unit="{client}"
             ),
-            explicit_bucket_boundaries_advisory=_MESSAGE_SIZE_BUCKETS,
-        ),
-        "client_examples": _meter.create_counter("fl.client.examples", unit="{example}"),
-        "client_loss": _meter.create_gauge("fl.client.loss", unit="1"),
-    }
+            "round_train_ess": _meter.create_gauge("fl.round.train_ess", unit="{client}"),
+            "round_evaluate_ess": _meter.create_gauge("fl.round.evaluate_ess", unit="{client}"),
+            "round_failures": _meter.create_counter("fl.round.failures", unit="{failure}"),
+            "round_global_loss": _meter.create_gauge("fl.round.global_loss", unit="1"),
+            "round_global_accuracy": _meter.create_gauge("fl.round.global_accuracy", unit="1"),
+            "round_duration": _meter.create_histogram(
+                "fl.round.duration",
+                unit="s",
+                description="Wall time of a round, from configure_train to the end of its span.",
+                explicit_bucket_boundaries_advisory=_ROUND_DURATION_BUCKETS,
+            ),
+            "message_size": _meter.create_histogram(
+                "fl.message.size",
+                unit="By",
+                description=(
+                    "Record payload bytes of one message, as Flower's count_bytes counts them "
+                    "(keys and array serialization metadata included). Not network bytes."
+                ),
+                explicit_bucket_boundaries_advisory=_MESSAGE_SIZE_BUCKETS,
+            ),
+            "client_examples": _meter.create_counter("fl.client.examples", unit="{example}"),
+            "client_loss": _meter.create_gauge("fl.client.loss", unit="1"),
+        }
 
-    # Track the providers so buffered spans/metrics get flushed on exit. The OTLP
-    # BatchSpanProcessor + PeriodicExportingMetricReader buffer, so without this the
-    # tail of a run can be lost when the ServerApp/ClientApp process exits.
-    _providers[:] = [tracer_provider, meter_provider]
-    if not _atexit_registered:
-        atexit.register(shutdown_telemetry)
-        _atexit_registered = True
+        # Track the providers so buffered spans/metrics get flushed on exit. The OTLP
+        # BatchSpanProcessor + PeriodicExportingMetricReader buffer, so without this the
+        # tail of a run can be lost when the ServerApp/ClientApp process exits.
+        _providers[:] = [tracer_provider, meter_provider]
+        if not _atexit_registered:
+            atexit.register(shutdown_telemetry)
+            _atexit_registered = True
+        # multiprocessing.Process skips atexit on exit; Finalize covers forked/spawned workers.
+        mp_util.Finalize(None, shutdown_telemetry, exitpriority=0)
+        _initialized_pid = pid
 
 
 def shutdown_telemetry() -> None:
-    """Force-flush and shut down the tracer/meter providers (idempotent).
+    """Flush and shut down the tracer/meter providers (idempotent).
 
     Called automatically at process exit and explicitly by the ServerApp so the
     final round's OTLP spans/metrics are exported rather than dropped from the buffer.
     """
-    while _providers:
-        provider = _providers.pop()
-        try:
-            provider.force_flush()
+    global _initialized_pid, _tracer, _meter, _instruments
+    with _init_lock:
+        providers = list(_providers)
+        _providers.clear()
+        _initialized_pid = None
+        _tracer = None
+        _meter = None
+        _instruments = {}
+    for provider in providers:
+        with suppress(Exception):  # shutdown is best-effort; never raise on process exit
             provider.shutdown()
-        except Exception:  # shutdown is best-effort; never raise on process exit
-            pass
 
 
 def _ensure_init() -> None:
-    if _tracer is None or _meter is None:
+    if _initialized_pid != os.getpid():
         init_telemetry()
 
 
@@ -289,9 +325,9 @@ def record_message_size(*, nbytes: int, message_type: str, direction: str) -> No
     )
 
 
-def record_client_metrics(*, partition_id: int, num_examples: int, loss: float) -> None:
-    """Record per-client local metrics (sample count, local loss)."""
+def record_client_metrics(*, partition_id: int, phase: str, num_examples: int, loss: float) -> None:
+    """Record per-client local metrics (sample count, local loss) for one phase."""
     _ensure_init()
-    attrs = {"fl.partition_id": partition_id}
+    attrs = {"fl.partition_id": partition_id, "fl.phase": phase}
     _instruments["client_examples"].add(num_examples, attributes=attrs)
     _instruments["client_loss"].set(loss, attributes=attrs)

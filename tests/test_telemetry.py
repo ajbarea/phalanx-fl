@@ -2,6 +2,13 @@
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
+import threading
+from typing import Any
+
 import pytest
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
@@ -72,10 +79,167 @@ def test_round_metrics_recorded() -> None:
     assert "fl.round.accuracy" in names
 
 
+def _metric_points(metric_reader: InMemoryMetricReader, name: str) -> list[Any]:
+    data = metric_reader.get_metrics_data()
+    assert data is not None
+    return [
+        dp
+        for rm in data.resource_metrics
+        for sm in rm.scope_metrics
+        for m in sm.metrics
+        if m.name == name
+        for dp in m.data.data_points
+    ]
+
+
 def test_client_metrics_recorded() -> None:
     _, metric_reader = _setup()
-    record_client_metrics(partition_id=0, num_examples=128, loss=0.4)
+    record_client_metrics(partition_id=0, phase="train", num_examples=128, loss=0.4)
     assert "fl.client.examples" in _metric_names(metric_reader)
+    assert "fl.client.loss" in _metric_names(metric_reader)
+
+
+def test_client_metrics_separate_train_and_evaluate_by_phase() -> None:
+    _, metric_reader = _setup()
+    record_client_metrics(partition_id=0, phase="train", num_examples=128, loss=0.4)
+    record_client_metrics(partition_id=0, phase="evaluate", num_examples=32, loss=0.2)
+
+    examples = {
+        (dp.attributes["fl.partition_id"], dp.attributes["fl.phase"]): dp.value
+        for dp in _metric_points(metric_reader, "fl.client.examples")
+    }
+    losses = {
+        (dp.attributes["fl.partition_id"], dp.attributes["fl.phase"]): dp.value
+        for dp in _metric_points(metric_reader, "fl.client.loss")
+    }
+    assert examples == {(0, "train"): 128, (0, "evaluate"): 32}
+    assert losses == {(0, "train"): 0.4, (0, "evaluate"): 0.2}
+
+
+def _parse_console_metrics(stdout: str, metric_name: str) -> list[dict[str, Any]]:
+    """Decode concatenated JSON objects printed by ConsoleMetricExporter."""
+    decoder = json.JSONDecoder()
+    idx = 0
+    points: list[dict[str, Any]] = []
+    while idx < len(stdout):
+        while idx < len(stdout) and stdout[idx].isspace():
+            idx += 1
+        if idx >= len(stdout):
+            break
+        obj, idx = decoder.raw_decode(stdout, idx)
+        for rm in obj.get("resource_metrics", []):
+            for sm in rm.get("scope_metrics", []):
+                for m in sm.get("metrics", []):
+                    if m["name"] == metric_name:
+                        points.extend(m["data"]["data_points"])
+    return points
+
+
+def test_init_telemetry_sets_up_once_per_process() -> None:
+    script = """
+import threading
+from phalanx.telemetry import init_telemetry, record_client_metrics
+
+for pid in range(5):
+    init_telemetry()
+    record_client_metrics(partition_id=pid, phase="train", num_examples=10 + pid, loss=0.5)
+
+reader_threads = [
+    t for t in threading.enumerate() if t.name == "OtelPeriodicExportingMetricReader"
+]
+assert len(reader_threads) == 1, f"expected 1 reader thread, got {len(reader_threads)}"
+"""
+    env = {
+        **os.environ,
+        "OTEL_METRICS_EXPORTER": "console",
+        "OTEL_TRACES_EXPORTER": "none",
+    }
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=True,
+    )
+    exported_partitions = {
+        dp["attributes"]["fl.partition_id"]
+        for dp in _parse_console_metrics(proc.stdout, "fl.client.examples")
+    }
+    assert exported_partitions == {0, 1, 2, 3, 4}
+
+
+def test_init_telemetry_is_thread_safe(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OTEL_METRICS_EXPORTER", "console")
+    monkeypatch.setenv("OTEL_TRACES_EXPORTER", "none")
+
+    barrier = threading.Barrier(4)
+    errors: list[BaseException] = []
+
+    def worker() -> None:
+        try:
+            barrier.wait(timeout=5)
+            init_telemetry()
+        except BaseException as exc:  # pragma: no cover - surfaced by assertion below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=worker) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=5)
+    assert not errors
+
+    reader_threads = [
+        t for t in threading.enumerate() if t.name == "OtelPeriodicExportingMetricReader"
+    ]
+    assert len(reader_threads) == 1
+    shutdown_telemetry()
+
+
+def test_init_telemetry_reinitializes_after_fork_and_flushes_on_exit() -> None:
+    script = """
+import multiprocessing as mp, os, sys
+from phalanx.telemetry import init_telemetry, record_client_metrics
+
+def child():
+    init_telemetry()
+    record_client_metrics(partition_id=1, phase="evaluate", num_examples=20, loss=0.25)
+
+if __name__ == "__main__":
+    init_telemetry()
+    record_client_metrics(partition_id=0, phase="train", num_examples=10, loss=0.5)
+    p = mp.get_context("fork").Process(target=child)
+    p.start()
+    p.join(timeout=10)
+    assert p.exitcode == 0, f"child exited {p.exitcode}"
+
+    pid = os.fork()
+    if pid == 0:
+        # Rely on _ensure_init() after fork and atexit on sys.exit().
+        record_client_metrics(partition_id=2, phase="train", num_examples=30, loss=0.1)
+        sys.exit(0)
+    _, status = os.waitpid(pid, 0)
+    assert os.waitstatus_to_exitcode(status) == 0
+"""
+    env = {
+        **os.environ,
+        "OTEL_METRICS_EXPORTER": "console",
+        "OTEL_TRACES_EXPORTER": "none",
+    }
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=True,
+    )
+    points = [
+        (dp["attributes"]["fl.partition_id"], dp["attributes"]["fl.phase"], dp["value"])
+        for dp in _parse_console_metrics(proc.stdout, "fl.client.examples")
+    ]
+    assert sorted(points) == [(0, "train", 10), (1, "evaluate", 20), (2, "train", 30)]
 
 
 def test_trace_context_bridges_round_span_to_client_span() -> None:

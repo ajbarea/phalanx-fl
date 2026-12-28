@@ -8,10 +8,17 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 import torch
+from flwr.app import ArrayRecord, ConfigRecord, Context, Message, RecordDict
+from flwr.supercore.task_identity import TaskIdentity
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from torch.utils.data import DataLoader, TensorDataset
 
+from phalanx import client_app
 from phalanx.client_app import sample_count
+from phalanx.telemetry import init_telemetry
 
 
 def _loader(rows: int, batch_size: int = 32) -> DataLoader[Any]:
@@ -33,3 +40,91 @@ def test_sample_count_is_independent_of_batch_size() -> None:
 
 def test_sample_count_handles_an_empty_partition() -> None:
     assert sample_count(_loader(0)) == 0
+
+
+def test_client_app_passes_share_one_telemetry_setup_and_tag_phase(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(TaskIdentity, "_task_id", 1)
+    monkeypatch.setattr(TaskIdentity, "_run_id", 1)
+    monkeypatch.setattr(TaskIdentity, "_node_id", 1)
+
+    span_exporter = InMemorySpanExporter()
+    metric_reader = InMemoryMetricReader()
+    init_telemetry(
+        service_name="phalanx-test",
+        span_exporter=span_exporter,
+        metric_reader=metric_reader,
+    )
+
+    monkeypatch.setattr(
+        client_app,
+        "load_data",
+        lambda *_args, **_kwargs: (_loader(12), _loader(5)),
+    )
+    monkeypatch.setattr(client_app, "get_model", lambda *_args, **_kwargs: torch.nn.Linear(2, 2))
+    monkeypatch.setattr(client_app, "set_adapter_state", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        client_app, "get_adapter_state", lambda *_args, **_kwargs: {"w": torch.zeros(1)}
+    )
+    monkeypatch.setattr(client_app, "default_device", lambda: torch.device("cpu"))
+    monkeypatch.setattr(client_app, "train_fn", lambda *_args, **_kwargs: 0.42)
+    monkeypatch.setattr(client_app, "test_fn", lambda *_args, **_kwargs: (0.21, 0.9))
+
+    run_cfg: dict[str, Any] = {
+        "otel-service-name": "phalanx-test",
+        "seed": 0,
+        "malicious-partitions": "",
+        "attack-start-round": 1,
+        "attack": "none",
+        "flip-from": 0,
+        "flip-to": 1,
+        "boost": 1.0,
+        "model-name": "unused",
+        "dataset": "unused",
+        "text-column": "text",
+        "partitioner": "iid",
+        "dirichlet-alpha": 0.5,
+        "num-labels": 2,
+        "lora-target-modules": "",
+        "local-epochs": 1,
+        "learning-rate": 1e-3,
+    }
+    ctx = Context(
+        run_id=1,
+        node_id=1,
+        node_config={"partition-id": 0, "num-partitions": 2},
+        state=RecordDict(),
+        run_config=run_cfg,
+    )
+    arrays = ArrayRecord({"w": torch.zeros(1)})
+    train_msg = Message(
+        content=RecordDict({"arrays": arrays, "config": ConfigRecord({"server-round": 1})}),
+        dst_node_id=1,
+        message_type="train",
+    )
+    eval_msg = Message(
+        content=RecordDict({"arrays": arrays, "config": ConfigRecord({"server-round": 1})}),
+        dst_node_id=1,
+        message_type="evaluate",
+    )
+
+    client_app.train(train_msg, ctx)
+    client_app.evaluate(eval_msg, ctx)
+
+    data = metric_reader.get_metrics_data()
+    assert data is not None
+    points_by_metric: dict[str, list[Any]] = {
+        m.name: list(m.data.data_points)
+        for rm in data.resource_metrics
+        for sm in rm.scope_metrics
+        for m in sm.metrics
+    }
+    by_metric = {
+        name: {
+            (dp.attributes["fl.partition_id"], dp.attributes["fl.phase"]): dp.value for dp in pts
+        }
+        for name, pts in points_by_metric.items()
+    }
+    assert by_metric["fl.client.examples"] == {(0, "train"): 12, (0, "evaluate"): 5}
+    assert by_metric["fl.client.loss"] == {(0, "train"): 0.42, (0, "evaluate"): 0.21}
