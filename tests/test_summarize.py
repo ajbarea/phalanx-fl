@@ -23,6 +23,15 @@ def summarize() -> ModuleType:
         sys.path.remove(str(EXPERIMENT))
 
 
+@pytest.fixture(scope="module")
+def sweep() -> ModuleType:
+    sys.path.insert(0, str(EXPERIMENT))
+    try:
+        return importlib.import_module("sweep")
+    finally:
+        sys.path.remove(str(EXPERIMENT))
+
+
 def _manifest(model: str = "m", dataset: str = "d", size: int | None = 970) -> dict[str, Any]:
     scores: dict[str, Any] = {"loss": 1.0, "accuracy": 0.5}
     if size is not None:
@@ -91,9 +100,9 @@ def test_summarize_reports_legacy_manifests_as_failures_unknown(
 
 
 def test_load_rejects_manifest_with_client_failures(
-    monkeypatch: pytest.MonkeyPatch, summarize: ModuleType, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, summarize: ModuleType, sweep: ModuleType, tmp_path: Path
 ) -> None:
-    import sweep
+    import json
 
     monkeypatch.setattr(summarize, "RUNS", tmp_path)
     base_cfg = {k: v.strip('"') if isinstance(v, str) else v for k, v in sweep.BASE.items()}
@@ -114,7 +123,6 @@ def test_load_rejects_manifest_with_client_failures(
         "client_failures": {"9": {"oom": 12}},
         "aggregation_skipped_rounds": [],
     }
-    import json
 
     (tmp_path / "clean__bulyan__s0.json").write_text(json.dumps(bad))
     with pytest.raises(RuntimeError, match="client failures"):
