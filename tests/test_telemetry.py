@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -357,3 +359,47 @@ def test_metrics_exporter_none_keeps_metrics_off_a_traces_only_endpoint(
     init_telemetry(service_name="phalanx-test", otlp_endpoint="http://localhost:1")
     shutdown_telemetry()
     assert len(made) == built
+
+
+def test_flush_telemetry_bounds_slow_exporter() -> None:
+    from opentelemetry.sdk.trace.export import SpanExportResult
+
+    class _SlowSpanExporter(InMemorySpanExporter):
+        def export(self, spans: Any) -> SpanExportResult:
+            time.sleep(1.5)
+            return super().export(spans)
+
+    init_telemetry(
+        service_name="phalanx-test",
+        span_exporter=_SlowSpanExporter(),
+        metric_reader=InMemoryMetricReader(),
+    )
+    with client_span(rnd=1, partition_id=0, phase="train"):
+        pass
+
+    t0 = time.monotonic()
+    telemetry.flush_telemetry(timeout_millis=150)
+    elapsed = time.monotonic() - t0
+    assert elapsed < 0.6
+
+
+def test_flush_telemetry_fails_fast_when_collector_is_down(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OTEL_TRACES_EXPORTER", "otlp")
+    monkeypatch.setenv("OTEL_METRICS_EXPORTER", "otlp")
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+
+    init_telemetry(service_name="phalanx-test", otlp_endpoint=f"http://127.0.0.1:{port}")
+    with client_span(rnd=1, partition_id=0, phase="train"):
+        record_client_metrics(partition_id=0, phase="train", num_examples=10, loss=0.5)
+
+    t0 = time.monotonic()
+    telemetry.flush_telemetry(timeout_millis=500)
+    elapsed = time.monotonic() - t0
+    assert elapsed < 0.8
+
+    # Providers stay active for subsequent passes after flush_telemetry.
+    with client_span(rnd=2, partition_id=0, phase="evaluate"):
+        record_client_metrics(partition_id=0, phase="evaluate", num_examples=5, loss=0.4)
+    telemetry.flush_telemetry(timeout_millis=500)

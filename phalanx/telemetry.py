@@ -15,6 +15,7 @@ from __future__ import annotations
 import atexit
 import os
 import threading
+import time
 import warnings
 from collections.abc import Generator
 from contextlib import contextmanager, suppress
@@ -34,6 +35,8 @@ from opentelemetry.trace import set_span_in_context
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
 _DEFAULT_SERVICE = "phalanx-fl"
+_DEFAULT_FLUSH_TIMEOUT_MS = 500
+_DEFAULT_OTLP_TIMEOUT_S = 0.5
 
 # Doubling buckets, as semconv's GenAI durations use: rounds run from seconds on a GPU to
 # tens of minutes with a full global evaluation on CPU.
@@ -127,13 +130,14 @@ def init_telemetry(
             from opentelemetry.sdk.trace.export import ConsoleSpanExporter
 
             tracer_provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter()))
+        otlp_timeout = None if os.getenv("OTEL_EXPORTER_OTLP_TIMEOUT") else _DEFAULT_OTLP_TIMEOUT_S
         if "otlp" in traces and endpoint:
             from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import (
                 OTLPSpanExporter,
             )
 
             tracer_provider.add_span_processor(
-                BatchSpanProcessor(OTLPSpanExporter(endpoint=endpoint))
+                BatchSpanProcessor(OTLPSpanExporter(endpoint=endpoint, timeout=otlp_timeout))
             )
         _tracer = tracer_provider.get_tracer("phalanx")
 
@@ -149,7 +153,11 @@ def init_telemetry(
                 OTLPMetricExporter,
             )
 
-            readers.append(PeriodicExportingMetricReader(OTLPMetricExporter(endpoint=endpoint)))
+            readers.append(
+                PeriodicExportingMetricReader(
+                    OTLPMetricExporter(endpoint=endpoint, timeout=otlp_timeout)
+                )
+            )
         meter_provider = MeterProvider(
             resource=resource, metric_readers=readers, shutdown_on_exit=False
         )
@@ -199,6 +207,35 @@ def init_telemetry(
         mp_util.Finalize(None, shutdown_telemetry, exitpriority=0)
         _active_config = requested
         _initialized = True
+
+
+def flush_telemetry(*, timeout_millis: int = _DEFAULT_FLUSH_TIMEOUT_MS) -> None:
+    """Force-flush buffered spans and metrics within ``timeout_millis``.
+
+    Called after each client pass because simulation backends may kill worker
+    processes before exit hooks run. Uses a bounded wait so a slow or down
+    collector cannot stall a federated round.
+    """
+    with _init_lock:
+        providers = list(_providers)
+    if not providers or timeout_millis <= 0:
+        return
+    deadline = time.monotonic() + timeout_millis / 1000.0
+    threads: list[threading.Thread] = []
+    for provider in providers:
+
+        def _flush(p: Any = provider) -> None:
+            with suppress(Exception):
+                p.force_flush(timeout_millis=timeout_millis)
+
+        thread = threading.Thread(target=_flush, daemon=True)
+        thread.start()
+        threads.append(thread)
+    for thread in threads:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        thread.join(timeout=remaining)
 
 
 def shutdown_telemetry() -> None:

@@ -96,7 +96,8 @@ adapters, `fl.evaluate_clients`
 and `fl.evaluate_ess` the replies behind `fl.loss` / `fl.accuracy`.
 Client-side, each pass emits an `fl.client.train` or
 `fl.client.evaluate` span and `fl.client.examples` / `fl.client.loss` metrics tagged with
-`fl.partition_id` and `fl.phase` (`train` | `evaluate`).
+`fl.partition_id` and `fl.phase` (`train` | `evaluate`), then flushes with a short timeout
+so worker termination cannot drop buffered points.
 
 Each round also records `fl.round.duration` (histogram, `s`), read from the round span's own
 start and end, and each message's size as `fl.message.size` (histogram, `By`) with

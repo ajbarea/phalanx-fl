@@ -36,6 +36,7 @@ from phalanx.task import (
 from phalanx.telemetry import (
     client_span,
     context_from_traceparent,
+    flush_telemetry,
     init_telemetry,
     record_client_metrics,
 )
@@ -108,35 +109,38 @@ def train(msg: Message, context: Context) -> Message:
     set_seed(client_entropy(rnd, partition_id, int(cfg["seed"])))
     flip, boost = attack_for(cfg, partition_id, rnd)
 
-    with client_span(
-        rnd=rnd, partition_id=partition_id, phase="train", parent=_parent_context(msg)
-    ):
-        trainloader, _ = load_data(
-            partition_id, num_partitions, str(cfg["model-name"]), flip=flip, **_data_kwargs(cfg)
-        )
-        model = get_model(
-            str(cfg["model-name"]),
-            num_labels=int(cfg["num-labels"]),
-            target_modules=str(cfg["lora-target-modules"]),
-        )
-        global_state = msg.content.array_records["arrays"].to_torch_state_dict()
-        # set_adapter_state mutates its argument; keep an untouched copy for boosting.
-        set_adapter_state(model, {k: v.clone() for k, v in global_state.items()})
-        device = default_device()
-        model.to(device)
-        loss = train_fn(
-            model,
-            trainloader,
-            epochs=int(cfg["local-epochs"]),
-            device=device,
-            lr=float(cfg["learning-rate"]),
-        )
-        record_client_metrics(
-            partition_id=partition_id,
-            phase="train",
-            num_examples=sample_count(trainloader),
-            loss=loss,
-        )
+    try:
+        with client_span(
+            rnd=rnd, partition_id=partition_id, phase="train", parent=_parent_context(msg)
+        ):
+            trainloader, _ = load_data(
+                partition_id, num_partitions, str(cfg["model-name"]), flip=flip, **_data_kwargs(cfg)
+            )
+            model = get_model(
+                str(cfg["model-name"]),
+                num_labels=int(cfg["num-labels"]),
+                target_modules=str(cfg["lora-target-modules"]),
+            )
+            global_state = msg.content.array_records["arrays"].to_torch_state_dict()
+            # set_adapter_state mutates its argument; keep an untouched copy for boosting.
+            set_adapter_state(model, {k: v.clone() for k, v in global_state.items()})
+            device = default_device()
+            model.to(device)
+            loss = train_fn(
+                model,
+                trainloader,
+                epochs=int(cfg["local-epochs"]),
+                device=device,
+                lr=float(cfg["learning-rate"]),
+            )
+            record_client_metrics(
+                partition_id=partition_id,
+                phase="train",
+                num_examples=sample_count(trainloader),
+                loss=loss,
+            )
+    finally:
+        flush_telemetry()
 
     state = {k: v.cpu() for k, v in get_adapter_state(model).items()}
     if boost != 1.0:
@@ -167,27 +171,30 @@ def evaluate(msg: Message, context: Context) -> Message:
     rnd = _server_round(msg)
     set_seed(client_entropy(rnd, partition_id, int(cfg["seed"])))
 
-    with client_span(
-        rnd=rnd, partition_id=partition_id, phase="evaluate", parent=_parent_context(msg)
-    ):
-        _, testloader = load_data(
-            partition_id, num_partitions, str(cfg["model-name"]), **_data_kwargs(cfg)
-        )
-        model = get_model(
-            str(cfg["model-name"]),
-            num_labels=int(cfg["num-labels"]),
-            target_modules=str(cfg["lora-target-modules"]),
-        )
-        set_adapter_state(model, msg.content.array_records["arrays"].to_torch_state_dict())
-        device = default_device()
-        model.to(device)
-        loss, accuracy = test_fn(model, testloader, device=device)
-        record_client_metrics(
-            partition_id=partition_id,
-            phase="evaluate",
-            num_examples=sample_count(testloader),
-            loss=loss,
-        )
+    try:
+        with client_span(
+            rnd=rnd, partition_id=partition_id, phase="evaluate", parent=_parent_context(msg)
+        ):
+            _, testloader = load_data(
+                partition_id, num_partitions, str(cfg["model-name"]), **_data_kwargs(cfg)
+            )
+            model = get_model(
+                str(cfg["model-name"]),
+                num_labels=int(cfg["num-labels"]),
+                target_modules=str(cfg["lora-target-modules"]),
+            )
+            set_adapter_state(model, msg.content.array_records["arrays"].to_torch_state_dict())
+            device = default_device()
+            model.to(device)
+            loss, accuracy = test_fn(model, testloader, device=device)
+            record_client_metrics(
+                partition_id=partition_id,
+                phase="evaluate",
+                num_examples=sample_count(testloader),
+                loss=loss,
+            )
+    finally:
+        flush_telemetry()
 
     content = RecordDict(
         {
