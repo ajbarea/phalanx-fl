@@ -36,10 +36,12 @@ def _valid_manifest(
     skipped_rounds: list[int] | None = None,
 ) -> dict[str, Any]:
     total_rounds = sweep.ROUNDS if rounds is None else rounds
+    base_cfg = {k: v.strip('"') if isinstance(v, str) else v for k, v in sweep.BASE.items()}
     scenario_cfg = {
         k: v.strip('"') if isinstance(v, str) else v for k, v in sweep.SCENARIOS[scenario].items()
     }
     run_config: dict[str, Any] = {
+        **base_cfg,
         "num-server-rounds": total_rounds,
         "strategy": strategy,
         "seed": seed,
@@ -245,19 +247,31 @@ def test_validate_manifest_rejects_bool_seed_and_empty_metrics(
 
 
 def test_all_64_committed_result_files_pass(sweep: ModuleType) -> None:
-    sweep_files = sorted(
-        list((REPO / "experiments" / "financial_poisoning" / "results" / "runs").glob("*.json"))
-        + list((REPO / "experiments" / "banking77_pilot" / "results" / "runs").glob("*.json"))
+    fp_files = sorted(
+        (REPO / "experiments" / "financial_poisoning" / "results" / "runs").glob("*.json")
+    )
+    pilot_files = sorted(
+        (REPO / "experiments" / "banking77_pilot" / "results" / "runs").glob("*.json")
     )
     eval_files = sorted((REPO / "results" / "global-eval-arms").glob("*.json"))
-    assert len(sweep_files) + len(eval_files) == 64
+    assert len(fp_files) + len(pilot_files) + len(eval_files) == 64
 
-    for path in sweep_files:
+    for path in fp_files:
         scenario, strategy, seed_str = path.stem.split("__")
         sweep.validate_manifest(
             path,
             cell=path.stem,
             scenario=scenario,
+            strategy=strategy,
+            seed=int(seed_str.removeprefix("s")),
+            allow_legacy=True,
+        )
+
+    for path in pilot_files:
+        _, strategy, seed_str = path.stem.split("__")
+        sweep.validate_manifest(
+            path,
+            cell=path.stem,
             strategy=strategy,
             seed=int(seed_str.removeprefix("s")),
             allow_legacy=True,
@@ -327,3 +341,54 @@ def test_main_reports_legacy_saved_file_as_failures_unknown(
     (results_runs / "clean__fedavg__s0.json").write_text(json.dumps(legacy))
     with pytest.raises(RuntimeError, match="clean__fedavg__s0"):
         sweep.main()
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "rounds"),
+    [
+        ("num-server-rounds", 3, 3),
+        ("dataset", "stanfordnlp/imdb", None),
+        ("learning-rate", 1.0, None),
+        ("attack-start-round", 1, None),
+        ("global-eval-size", 10, None),
+    ],
+)
+def test_validate_manifest_rejects_mismatched_sweep_base_config(
+    sweep: ModuleType, tmp_path: Path, key: str, value: Any, rounds: int | None
+) -> None:
+    payload = _valid_manifest(sweep, rounds=rounds)
+    for k, v in sweep.BASE.items():
+        payload["run_config"].setdefault(k, v.strip('"') if isinstance(v, str) else v)
+    payload["run_config"][key] = value
+    path = tmp_path / "wrong_base.json"
+    path.write_text(json.dumps(payload))
+
+    with pytest.raises(RuntimeError, match="clean__fedavg__s0"):
+        sweep.validate_manifest(
+            path, cell="clean__fedavg__s0", scenario="clean", strategy="fedavg", seed=0
+        )
+
+
+def test_validate_manifest_allows_missing_global_eval_size_only_for_legacy(
+    sweep: ModuleType, tmp_path: Path
+) -> None:
+    payload = _valid_manifest(sweep)
+    for k, v in sweep.BASE.items():
+        payload["run_config"].setdefault(k, v.strip('"') if isinstance(v, str) else v)
+    del payload["run_config"]["global-eval-size"]
+    path = tmp_path / "missing_eval_size.json"
+    path.write_text(json.dumps(payload))
+
+    with pytest.raises(RuntimeError, match="global-eval-size"):
+        sweep.validate_manifest(
+            path, cell="clean__fedavg__s0", scenario="clean", strategy="fedavg", seed=0
+        )
+    loaded = sweep.validate_manifest(
+        path,
+        cell="clean__fedavg__s0",
+        scenario="clean",
+        strategy="fedavg",
+        seed=0,
+        allow_legacy=True,
+    )
+    assert "global-eval-size" not in loaded["run_config"]

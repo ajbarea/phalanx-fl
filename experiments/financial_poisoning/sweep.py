@@ -83,11 +83,14 @@ _SCENARIO_DEFAULTS: dict[str, object] = {
 }
 
 
-def _expected_scenario(scenario: str) -> dict[str, object]:
-    overrides = {
-        k: v.strip('"') if isinstance(v, str) else v for k, v in SCENARIOS[scenario].items()
-    }
-    return {**_SCENARIO_DEFAULTS, **overrides}
+def _unquote(value: object) -> object:
+    return value.strip('"') if isinstance(value, str) else value
+
+
+def _expected_sweep_config(scenario: str) -> dict[str, object]:
+    base = {k: _unquote(v) for k, v in BASE.items()}
+    overrides = {k: _unquote(v) for k, v in SCENARIOS[scenario].items()}
+    return {**base, **_SCENARIO_DEFAULTS, **overrides}
 
 
 def _matches_value(actual: Any, expected: object) -> bool:
@@ -97,7 +100,7 @@ def _matches_value(actual: Any, expected: object) -> bool:
             and not isinstance(actual, bool)
             and math.isclose(float(actual), expected)
         )
-    if isinstance(expected, int):
+    if isinstance(expected, int) and not isinstance(expected, bool):
         return isinstance(actual, int) and not isinstance(actual, bool) and actual == expected
     return actual == expected
 
@@ -176,7 +179,11 @@ def validate_manifest(
         raise RuntimeError(f"{label}: missing run_config in {path}")
 
     if scenario is not None:
-        for key, expected in _expected_scenario(scenario).items():
+        for key, expected in _expected_sweep_config(scenario).items():
+            if key == "global-eval-size" and key not in run_config:
+                if not allow_legacy:
+                    raise RuntimeError(f"{label}: missing {key} in {path}")
+                continue
             actual = run_config.get(key)
             if not _matches_value(actual, expected):
                 raise RuntimeError(
