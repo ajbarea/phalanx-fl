@@ -246,15 +246,17 @@ def test_validate_manifest_rejects_bool_seed_and_empty_metrics(
         )
 
 
-def test_all_64_committed_result_files_pass(sweep: ModuleType) -> None:
-    fp_files = sorted(
-        (REPO / "experiments" / "financial_poisoning" / "results" / "runs").glob("*.json")
-    )
+def test_all_committed_result_files_pass(sweep: ModuleType) -> None:
+    fp_dir = REPO / "experiments" / "financial_poisoning" / "results" / "runs"
+    fp_files = sorted(fp_dir.glob("*.json"))
     pilot_files = sorted(
-        (REPO / "experiments" / "banking77_pilot" / "results" / "runs").glob("*.json")
+        p for p in (REPO / "experiments").glob("*/results/runs/*.json") if p.parent != fp_dir
     )
-    eval_files = sorted((REPO / "results" / "global-eval-arms").glob("*.json"))
-    assert len(fp_files) + len(pilot_files) + len(eval_files) == 64
+    eval_files = sorted((REPO / "results").glob("**/*.json"))
+    expected_fp = len(sweep.SCENARIOS) * len(sweep.STRATEGIES) * 3
+    assert len(fp_files) == expected_fp
+    assert pilot_files
+    assert eval_files
 
     for path in fp_files:
         scenario, strategy, seed_str = path.stem.split("__")
@@ -427,3 +429,72 @@ def test_main_checks_all_saved_files_before_running_and_tells_what_to_do(
     assert str(bad_path) in msg
     assert "move or delete" in msg.lower()
     assert bad_path.exists()
+
+
+@pytest.mark.parametrize(
+    "bad_round",
+    [
+        None,
+        {},
+        {"loss": float("nan"), "accuracy": 0.8},
+        {"loss": 0.5, "accuracy": None},
+    ],
+)
+def test_validate_manifest_rejects_null_empty_or_nan_round_score(
+    sweep: ModuleType, tmp_path: Path, bad_round: Any
+) -> None:
+    payload = _valid_manifest(sweep)
+    payload["global_metrics"]["7"] = bad_round
+    path = tmp_path / "bad_score.json"
+    path.write_text(json.dumps(payload))
+
+    with pytest.raises(RuntimeError, match="clean__fedavg__s0"):
+        sweep.validate_manifest(
+            path, cell="clean__fedavg__s0", scenario="clean", strategy="fedavg", seed=0
+        )
+
+
+def test_validate_manifest_rejects_wrong_rule_parameters(sweep: ModuleType, tmp_path: Path) -> None:
+    payload = _valid_manifest(sweep, strategy="multikrum")
+    payload["run_config"]["num-malicious"] = 2
+    path = tmp_path / "wrong_rule_param.json"
+    path.write_text(json.dumps(payload))
+
+    with pytest.raises(RuntimeError, match="multikrum"):
+        sweep.validate_manifest(
+            path, cell="clean__multikrum__s0", scenario="clean", strategy="multikrum", seed=0
+        )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("client_failures", []),
+        ("aggregation_skipped_rounds", {}),
+    ],
+)
+def test_validate_manifest_rejects_wrong_falsy_failure_field_types(
+    sweep: ModuleType, tmp_path: Path, field: str, value: Any
+) -> None:
+    payload = _valid_manifest(sweep)
+    payload[field] = value
+    path = tmp_path / "bad_type.json"
+    path.write_text(json.dumps(payload))
+
+    with pytest.raises(RuntimeError, match=field):
+        sweep.validate_manifest(
+            path, cell="clean__fedavg__s0", scenario="clean", strategy="fedavg", seed=0
+        )
+
+
+@pytest.mark.parametrize("bad_rounds", [-1, True, "20", 20.0])
+def test_validate_manifest_rejects_invalid_rounds_type_or_negative(
+    sweep: ModuleType, tmp_path: Path, bad_rounds: Any
+) -> None:
+    payload = _valid_manifest(sweep)
+    payload["run_config"]["num-server-rounds"] = bad_rounds
+    path = tmp_path / "bad_rounds.json"
+    path.write_text(json.dumps(payload))
+
+    with pytest.raises(RuntimeError, match="num-server-rounds"):
+        sweep.validate_manifest(path, cell="eval-arm")

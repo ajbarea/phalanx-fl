@@ -211,9 +211,26 @@ def validate_manifest(
     scores = manifest.get("global_metrics") or manifest.get("heldout_metrics")
     if not isinstance(scores, dict):
         raise RuntimeError(f"{label}: missing round metrics in {path}")
+    if len(scores) < rounds + 1 and rounds - len(scores) > 100:
+        raise RuntimeError(
+            f"{label}: cut-off result, expected {rounds + 1} rounds, got {len(scores)}"
+        )
     missing_rounds = [r for r in range(rounds + 1) if str(r) not in scores]
     if missing_rounds:
         raise RuntimeError(f"{label}: cut-off result, missing round(s) {missing_rounds}")
+    for r in range(rounds + 1):
+        entry = scores[str(r)]
+        if not isinstance(entry, dict) or not entry:
+            raise RuntimeError(f"{label}: empty or invalid metrics for round {r} in {path}")
+        for metric_name, metric_value in entry.items():
+            if (
+                not isinstance(metric_value, int | float)
+                or isinstance(metric_value, bool)
+                or not math.isfinite(metric_value)
+            ):
+                raise RuntimeError(
+                    f"{label}: invalid {metric_name}={metric_value!r} for round {r} in {path}"
+                )
     return manifest
 
 
