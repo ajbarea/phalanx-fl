@@ -96,15 +96,18 @@ adapters, `fl.evaluate_clients`
 and `fl.evaluate_ess` the replies behind `fl.loss` / `fl.accuracy`.
 Client-side, each pass emits an `fl.client.train` or
 `fl.client.evaluate` span and `fl.client.examples` / `fl.client.loss` metrics tagged with
-`fl.partition_id` and `fl.phase` (`train` | `evaluate`), then flushes with a short timeout
-so worker termination cannot drop buffered points.
+`fl.partition_id` and `fl.phase` (`train` | `evaluate`), then flushes for up to
+0.5 s, so a simulation that kills its workers keeps the points a collector accepts in that time.
 
 For OTLP export timeouts, the server uses OpenTelemetry's standard settings
 (`OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`, `OTEL_EXPORTER_OTLP_METRICS_TIMEOUT`,
 `OTEL_EXPORTER_OTLP_TIMEOUT`, or 10 s), preserving exporter retries across transient outages
 or slow TLS collectors. Client passes (`client=True`) default the OTLP exporter timeout to
 0.5 s only when none of those three variables is set, keeping worker exit fast when a
-collector stops answering.
+collector stops answering. The cost is loss on a slow path: over TLS, a client's span was
+lost from a 200 ms round trip and its metrics too at 600 ms, and a collector that is down when a
+client exits gets nothing from it. For clients that are not on the collector's network, set
+`OTEL_EXPORTER_OTLP_TIMEOUT=10`; worker exit then waits longer when the collector does not answer.
 
 Each round also records `fl.round.duration` (histogram, `s`), read from the round span's own
 start and end, and each message's size as `fl.message.size` (histogram, `By`) with

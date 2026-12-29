@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader, NumberDataPoint
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 
@@ -475,6 +475,71 @@ def test_flush_telemetry_exports_traces_and_metrics_before_shutdown(
         server.stop(grace=0)
 
 
+def test_flush_telemetry_sends_a_pass_recorded_during_a_running_flush() -> None:
+    collected = threading.Event()
+    release = threading.Event()
+    sent: list[float] = []
+
+    class _SlowExportReader(InMemoryMetricReader):
+        """Collects at once, then takes until ``release`` to send, as a slow collector does."""
+
+        def force_flush(self, timeout_millis: float = 10_000) -> bool:
+            data = self.get_metrics_data()
+            collected.set()
+            release.wait(timeout=5.0)
+            assert data is not None
+            sent.extend(
+                point.value
+                for rm in data.resource_metrics
+                for sm in rm.scope_metrics
+                for metric in sm.metrics
+                if metric.name == "fl.client.examples"
+                for point in metric.data.data_points
+                if isinstance(point, NumberDataPoint)
+            )
+            return True
+
+    init_telemetry(
+        service_name="phalanx-test",
+        span_exporter=InMemorySpanExporter(),
+        metric_reader=_SlowExportReader(),
+    )
+    try:
+        record_client_metrics(partition_id=0, phase="train", num_examples=10, loss=0.5)
+        telemetry.flush_telemetry(timeout_millis=40)
+        assert collected.wait(timeout=2.0)
+        # The running flush has already collected, so it cannot carry this pass.
+        record_client_metrics(partition_id=0, phase="train", num_examples=5, loss=0.4)
+        telemetry.flush_telemetry(timeout_millis=40)
+        assert sent == []
+    finally:
+        release.set()
+    # No later pass and no exit flush: the second pass still arrives.
+    deadline = time.monotonic() + 2.0
+    while len(sent) < 2 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert sent == [10, 15]
+
+
+def test_flush_telemetry_flushes_again_after_a_flush_that_raised() -> None:
+    calls = 0
+
+    class _RaisingReader(InMemoryMetricReader):
+        def force_flush(self, timeout_millis: float = 10_000) -> bool:
+            nonlocal calls
+            calls += 1
+            raise RuntimeError("collector refused")
+
+    init_telemetry(
+        service_name="phalanx-test",
+        span_exporter=InMemorySpanExporter(),
+        metric_reader=_RaisingReader(),
+    )
+    for _ in range(3):
+        telemetry.flush_telemetry(timeout_millis=2000)
+    assert calls == 3
+
+
 def test_flush_telemetry_fails_fast_when_collector_is_down(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OTEL_TRACES_EXPORTER", "otlp")
     monkeypatch.setenv("OTEL_METRICS_EXPORTER", "otlp")
@@ -482,7 +547,9 @@ def test_flush_telemetry_fails_fast_when_collector_is_down(monkeypatch: pytest.M
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
 
-    init_telemetry(service_name="phalanx-test", otlp_endpoint=f"http://127.0.0.1:{port}")
+    init_telemetry(
+        service_name="phalanx-test", otlp_endpoint=f"http://127.0.0.1:{port}", client=True
+    )
     with client_span(rnd=1, partition_id=0, phase="train"):
         record_client_metrics(partition_id=0, phase="train", num_examples=10, loss=0.5)
 
