@@ -50,6 +50,7 @@ _ROUND_DURATION_BUCKETS = [float(2**k) for k in range(0, 14)]  # 1 s .. 8192 s
 _MESSAGE_SIZE_BUCKETS = [float(2**k) for k in range(4, 31)]  # 16 B .. 1 GiB
 
 _init_lock = threading.Lock()
+_flush_lock = threading.Lock()
 _initialized = False
 _active_config: tuple[str, tuple[str, ...], tuple[str, ...], str | None] | None = None
 _warned_reinit: set[tuple[str, tuple[str, ...], tuple[str, ...], str | None]] = set()
@@ -57,6 +58,7 @@ _tracer: Any = None
 _meter: Any = None
 _instruments: dict[str, Any] = {}
 _providers: list[Any] = []  # tracer + meter providers, flushed on shutdown
+_flush_threads: dict[int, threading.Thread] = {}
 _atexit_registered = False
 _propagator = TraceContextTextMapPropagator()  # W3C trace-context across the FL boundary
 
@@ -230,8 +232,9 @@ def flush_telemetry(*, timeout_millis: int = _DEFAULT_FLUSH_TIMEOUT_MS) -> None:
     """Force-flush buffered spans and metrics within ``timeout_millis``.
 
     Called after each client pass because simulation backends may kill worker
-    processes before exit hooks run. Uses a bounded wait so a slow or down
-    collector cannot stall a federated round.
+    processes before exit hooks run. Keeps at most one flush thread in flight per
+    provider so repeated passes wait on any running flush within their limit rather than
+    piling up threads.
     """
     with _init_lock:
         providers = list(_providers)
@@ -239,15 +242,25 @@ def flush_telemetry(*, timeout_millis: int = _DEFAULT_FLUSH_TIMEOUT_MS) -> None:
         return
     deadline = time.monotonic() + timeout_millis / 1000.0
     threads: list[threading.Thread] = []
-    for provider in providers:
+    with _flush_lock:
+        for provider in providers:
+            key = id(provider)
+            thread = _flush_threads.get(key)
+            if thread is None or not thread.is_alive():
 
-        def _flush(p: Any = provider) -> None:
-            with suppress(Exception):
-                p.force_flush(timeout_millis=timeout_millis)
+                def _flush(p: Any = provider, k: int = key) -> None:
+                    try:
+                        with suppress(Exception):
+                            p.force_flush(timeout_millis=timeout_millis)
+                    finally:
+                        with _flush_lock:
+                            if _flush_threads.get(k) is threading.current_thread():
+                                _flush_threads.pop(k, None)
 
-        thread = threading.Thread(target=_flush, daemon=True)
-        thread.start()
-        threads.append(thread)
+                thread = threading.Thread(target=_flush, daemon=True)
+                _flush_threads[key] = thread
+                thread.start()
+            threads.append(thread)
     for thread in threads:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -271,6 +284,8 @@ def shutdown_telemetry() -> None:
         _tracer = None
         _meter = None
         _instruments = {}
+    with _flush_lock:
+        _flush_threads.clear()
     for provider in providers:
         with suppress(Exception):  # shutdown is best-effort; never raise on process exit
             provider.shutdown()

@@ -460,3 +460,61 @@ def test_otlp_exporter_timeout_follows_role_and_spec_vars(
     )
     assert span_timeouts == [expected_span]
     assert metric_timeouts == [expected_metric]
+
+
+def test_flush_telemetry_keeps_one_flush_in_flight_per_provider() -> None:
+    started = threading.Event()
+    release = threading.Event()
+    finished = threading.Event()
+    calls = 0
+
+    class _BlockingMetricReader(InMemoryMetricReader):
+        def force_flush(self, timeout_millis: float = 10_000) -> bool:
+            nonlocal calls
+            calls += 1
+            started.set()
+            release.wait(timeout=5.0)
+            finished.set()
+            return True
+
+        def _receive_metrics(
+            self, metrics_data: Any, timeout_millis: float = 10_000, **kwargs: Any
+        ) -> None:
+            pass
+
+        def shutdown(self, timeout_millis: float = 30_000, **kwargs: Any) -> None:
+            release.set()
+            super().shutdown(timeout_millis=timeout_millis, **kwargs)
+
+    reader = _BlockingMetricReader()
+    init_telemetry(
+        service_name="phalanx-test",
+        span_exporter=InMemorySpanExporter(),
+        metric_reader=reader,
+    )
+
+    baseline_threads = threading.active_count()
+    peak_extra_threads = 0
+    waits: list[float] = []
+    try:
+        for _ in range(10):
+            t0 = time.monotonic()
+            telemetry.flush_telemetry(timeout_millis=40)
+            waits.append(time.monotonic() - t0)
+            assert started.wait(timeout=1.0)
+            peak_extra_threads = max(
+                peak_extra_threads, threading.active_count() - baseline_threads
+            )
+        assert calls == 1
+        assert peak_extra_threads <= 2
+        assert all(w >= 0.03 for w in waits[1:])
+    finally:
+        release.set()
+
+    assert finished.wait(timeout=2.0)
+    # Wait briefly until the flush thread's finally cleanup finishes so a new pass starts one.
+    deadline = time.monotonic() + 2.0
+    while calls == 1 and time.monotonic() < deadline:
+        telemetry.flush_telemetry(timeout_millis=200)
+        time.sleep(0.01)
+    assert calls >= 2
