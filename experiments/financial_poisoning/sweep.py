@@ -222,6 +222,9 @@ def validate_manifest(
         entry = scores[str(r)]
         if not isinstance(entry, dict) or not entry:
             raise RuntimeError(f"{label}: empty or invalid metrics for round {r} in {path}")
+        for required in ("accuracy", "loss"):
+            if required not in entry:
+                raise RuntimeError(f"{label}: missing {required!r} for round {r} in {path}")
         for metric_name, metric_value in entry.items():
             if (
                 not isinstance(metric_value, int | float)

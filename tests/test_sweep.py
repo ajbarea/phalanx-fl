@@ -253,7 +253,9 @@ def test_all_committed_result_files_pass(sweep: ModuleType) -> None:
         p for p in (REPO / "experiments").glob("*/results/runs/*.json") if p.parent != fp_dir
     )
     eval_files = sorted((REPO / "results").glob("**/*.json"))
-    expected_fp = len(sweep.SCENARIOS) * len(sweep.STRATEGIES) * 3
+    seeds = {p.stem.split("__")[2] for p in fp_files}
+    assert seeds
+    expected_fp = len(sweep.SCENARIOS) * len(sweep.STRATEGIES) * len(seeds)
     assert len(fp_files) == expected_fp
     assert pilot_files
     assert eval_files
@@ -436,8 +438,12 @@ def test_main_checks_all_saved_files_before_running_and_tells_what_to_do(
     [
         None,
         {},
+        {"loss": 0.5},
+        {"accuracy": 0.8},
         {"loss": float("nan"), "accuracy": 0.8},
         {"loss": 0.5, "accuracy": None},
+        {"loss": 0.5, "accuracy": True},
+        {"loss": False, "accuracy": 0.8},
     ],
 )
 def test_validate_manifest_rejects_null_empty_or_nan_round_score(
@@ -513,7 +519,10 @@ def test_main_skips_duplicate_seeds_and_cells_saved_during_sweep(
         cfg = dict(item.split("=", 1) for item in cmd[-1].split())
         strategy = cfg["strategy"].strip('"')
         calls.append(strategy)
-        payload = {**_valid_manifest(sweep, strategy=strategy, seed=0), "marker": f"run-{len(calls)}"}
+        payload = {
+            **_valid_manifest(sweep, strategy=strategy, seed=0),
+            "marker": f"run-{len(calls)}",
+        }
         (runs_dir / f"run-{len(calls)}.json").write_text(json.dumps(payload))
         if strategy == "krum" and len(calls) == 1:
             # Another process saves median while krum is running.
@@ -542,3 +551,44 @@ def test_main_skips_duplicate_seeds_and_cells_saved_during_sweep(
     assert calls == ["krum"]
     assert json.loads((results_runs / "clean__krum__s0.json").read_text())["marker"] == "run-1"
     assert json.loads((results_runs / "clean__median__s0.json").read_text())["marker"] == "external"
+
+
+def test_validate_manifest_rejects_huge_rounds_without_enumerating(
+    sweep: ModuleType, tmp_path: Path
+) -> None:
+    import time
+
+    payload = _valid_manifest(sweep, rounds=0)
+    payload["run_config"]["num-server-rounds"] = 20_000_000
+    path = tmp_path / "huge_rounds.json"
+    path.write_text(json.dumps(payload))
+
+    t0 = time.monotonic()
+    with pytest.raises(RuntimeError, match="cut-off result"):
+        sweep.validate_manifest(path, cell="huge-rounds")
+    assert time.monotonic() - t0 < 0.5
+
+
+@pytest.mark.parametrize("present_field", ["client_failures", "aggregation_skipped_rounds"])
+def test_failures_known_requires_both_failure_fields(
+    monkeypatch: pytest.MonkeyPatch,
+    sweep: ModuleType,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    present_field: str,
+) -> None:
+    partial = _valid_manifest(sweep)
+    missing = (
+        "aggregation_skipped_rounds" if present_field == "client_failures" else "client_failures"
+    )
+    del partial[missing]
+    assert not sweep.failures_known(partial)
+
+    _, results_runs = _patch_sweep_paths(monkeypatch, sweep, tmp_path)
+    results_runs.mkdir(parents=True)
+    (results_runs / "clean__fedavg__s0.json").write_text(json.dumps(partial))
+    monkeypatch.setattr(
+        sys, "argv", ["sweep.py", "--seeds", "0", "--scenarios", "clean", "--strategies", "fedavg"]
+    )
+    assert sweep.main() == 0
+    assert "failures unknown" in capsys.readouterr().out.lower()

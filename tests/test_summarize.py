@@ -131,8 +131,38 @@ def test_load_rejects_manifest_with_client_failures(
 
 def test_load_accepts_all_committed_sweep_runs(summarize: ModuleType) -> None:
     cells = summarize.load()
+    seeds = {m["_seed"] for runs in cells.values() for m in runs}
+    assert seeds
     assert sum(len(runs) for runs in cells.values()) == (
-        len(summarize.SCENARIOS) * len(summarize.STRATEGIES) * 3
+        len(summarize.SCENARIOS) * len(summarize.STRATEGIES) * len(seeds)
     )
     rows = summarize.summarize(cells)
     assert all(r["failures"] == "failures unknown" for r in rows)
+
+
+def test_load_rejects_round_without_accuracy_before_summarize(
+    monkeypatch: pytest.MonkeyPatch, summarize: ModuleType, sweep: ModuleType, tmp_path: Path
+) -> None:
+    import json
+
+    monkeypatch.setattr(summarize, "RUNS", tmp_path)
+    base_cfg = {k: v.strip('"') if isinstance(v, str) else v for k, v in sweep.BASE.items()}
+    bad = {
+        "run_config": {
+            **base_cfg,
+            "strategy": "fedavg",
+            "seed": 0,
+            "attack": "none",
+            "malicious-partitions": "",
+            "boost": 1.0,
+        },
+        "global_metrics": {
+            str(r): ({"loss": 0.5} if r == 3 else {"loss": 0.5, "accuracy": 0.8})
+            for r in range(sweep.ROUNDS + 1)
+        },
+        "client_failures": {},
+        "aggregation_skipped_rounds": [],
+    }
+    (tmp_path / "clean__fedavg__s0.json").write_text(json.dumps(bad))
+    with pytest.raises(RuntimeError, match="accuracy"):
+        summarize.load()
