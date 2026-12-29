@@ -278,10 +278,12 @@ def main() -> int:
     cells = [(sc, st, sd) for sd in args.seeds for sc in args.scenarios for st in args.strategies]
     saved: dict[Path, dict[str, Any]] = {}
     bad_saved: list[str] = []
+    checked: set[Path] = set()
     for scenario, strategy, seed in cells:
         out = RUNS / f"{scenario}__{strategy}__s{seed}.json"
-        if not out.exists():
+        if out in checked or not out.exists():
             continue
+        checked.add(out)
         try:
             saved[out] = validate_manifest(
                 out,
@@ -302,8 +304,19 @@ def main() -> int:
     unknown_failures: list[str] = []
     for i, (scenario, strategy, seed) in enumerate(cells, 1):
         out = RUNS / f"{scenario}__{strategy}__s{seed}.json"
-        if out in saved:
-            if failures_known(saved[out]):
+        if out.exists():
+            manifest = saved.get(out)
+            if manifest is None:
+                manifest = validate_manifest(
+                    out,
+                    cell=out.stem,
+                    scenario=scenario,
+                    strategy=strategy,
+                    seed=seed,
+                    allow_legacy=True,
+                )
+                saved[out] = manifest
+            if failures_known(manifest):
                 print(f"[{i}/{len(cells)}] skip {out.name}", flush=True)
             else:
                 unknown_failures.append(out.name)

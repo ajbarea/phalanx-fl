@@ -498,3 +498,47 @@ def test_validate_manifest_rejects_invalid_rounds_type_or_negative(
 
     with pytest.raises(RuntimeError, match="num-server-rounds"):
         sweep.validate_manifest(path, cell="eval-arm")
+
+
+def test_main_skips_duplicate_seeds_and_cells_saved_during_sweep(
+    monkeypatch: pytest.MonkeyPatch, sweep: ModuleType, tmp_path: Path
+) -> None:
+    runs_dir, results_runs = _patch_sweep_paths(monkeypatch, sweep, tmp_path)
+    results_runs.mkdir(parents=True)
+
+    calls: list[str] = []
+
+    def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        runs_dir.mkdir(parents=True, exist_ok=True)
+        cfg = dict(item.split("=", 1) for item in cmd[-1].split())
+        strategy = cfg["strategy"].strip('"')
+        calls.append(strategy)
+        payload = {**_valid_manifest(sweep, strategy=strategy, seed=0), "marker": f"run-{len(calls)}"}
+        (runs_dir / f"run-{len(calls)}.json").write_text(json.dumps(payload))
+        if strategy == "krum" and len(calls) == 1:
+            # Another process saves median while krum is running.
+            ext = {**_valid_manifest(sweep, strategy="median", seed=0), "marker": "external"}
+            (results_runs / "clean__median__s0.json").write_text(json.dumps(ext))
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(sweep.subprocess, "run", fake_run)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "sweep.py",
+            "--seeds",
+            "0",
+            "0",
+            "--scenarios",
+            "clean",
+            "--strategies",
+            "krum",
+            "median",
+        ],
+    )
+
+    assert sweep.main() == 0
+    assert calls == ["krum"]
+    assert json.loads((results_runs / "clean__krum__s0.json").read_text())["marker"] == "run-1"
+    assert json.loads((results_runs / "clean__median__s0.json").read_text())["marker"] == "external"
