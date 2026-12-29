@@ -362,25 +362,100 @@ def test_metrics_exporter_none_keeps_metrics_off_a_traces_only_endpoint(
 
 
 def test_flush_telemetry_bounds_slow_exporter() -> None:
-    from opentelemetry.sdk.trace.export import SpanExportResult
+    started = threading.Event()
+    release = threading.Event()
 
-    class _SlowSpanExporter(InMemorySpanExporter):
-        def export(self, spans: Any) -> SpanExportResult:
-            time.sleep(1.5)
-            return super().export(spans)
+    class _SlowMetricReader(InMemoryMetricReader):
+        def force_flush(self, timeout_millis: float = 10_000) -> bool:
+            started.set()
+            release.wait(timeout=3.0)
+            return True
+
+        def _receive_metrics(
+            self, metrics_data: Any, timeout_millis: float = 10_000, **kwargs: Any
+        ) -> None:
+            pass
+
+        def shutdown(self, timeout_millis: float = 30_000, **kwargs: Any) -> None:
+            release.set()
+            super().shutdown(timeout_millis=timeout_millis, **kwargs)
 
     init_telemetry(
         service_name="phalanx-test",
-        span_exporter=_SlowSpanExporter(),
-        metric_reader=InMemoryMetricReader(),
+        span_exporter=InMemorySpanExporter(),
+        metric_reader=_SlowMetricReader(),
     )
-    with client_span(rnd=1, partition_id=0, phase="train"):
-        pass
+    record_client_metrics(partition_id=0, phase="train", num_examples=10, loss=0.5)
 
-    t0 = time.monotonic()
-    telemetry.flush_telemetry(timeout_millis=150)
-    elapsed = time.monotonic() - t0
-    assert elapsed < 0.6
+    try:
+        t0 = time.monotonic()
+        telemetry.flush_telemetry(timeout_millis=150)
+        elapsed = time.monotonic() - t0
+        assert started.is_set()
+        assert elapsed < 0.6
+    finally:
+        release.set()
+
+
+def test_flush_telemetry_exports_traces_and_metrics_before_shutdown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from concurrent import futures
+
+    import grpc
+    from opentelemetry.proto.collector.metrics.v1 import (
+        metrics_service_pb2,
+        metrics_service_pb2_grpc,
+    )
+    from opentelemetry.proto.collector.trace.v1 import (
+        trace_service_pb2,
+        trace_service_pb2_grpc,
+    )
+
+    received_spans: list[str] = []
+    received_metrics: list[str] = []
+
+    class _TraceServicer(trace_service_pb2_grpc.TraceServiceServicer):
+        def Export(self, request: Any, _context: Any) -> Any:
+            for rs in request.resource_spans:
+                for ss in rs.scope_spans:
+                    for span in ss.spans:
+                        received_spans.append(span.name)
+            return trace_service_pb2.ExportTraceServiceResponse()
+
+    class _MetricsServicer(metrics_service_pb2_grpc.MetricsServiceServicer):
+        def Export(self, request: Any, _context: Any) -> Any:
+            for rm in request.resource_metrics:
+                for sm in rm.scope_metrics:
+                    for metric in sm.metrics:
+                        received_metrics.append(metric.name)
+            return metrics_service_pb2.ExportMetricsServiceResponse()
+
+    server = grpc.server(futures.ThreadPoolExecutor(max_workers=4))
+    trace_service_pb2_grpc.add_TraceServiceServicer_to_server(_TraceServicer(), server)
+    metrics_service_pb2_grpc.add_MetricsServiceServicer_to_server(_MetricsServicer(), server)
+    port = server.add_insecure_port("127.0.0.1:0")
+    server.start()
+    try:
+        monkeypatch.setenv("OTEL_TRACES_EXPORTER", "otlp")
+        monkeypatch.setenv("OTEL_METRICS_EXPORTER", "otlp")
+        init_telemetry(
+            service_name="phalanx-test",
+            otlp_endpoint=f"http://127.0.0.1:{port}",
+            client=True,
+        )
+        with client_span(rnd=1, partition_id=0, phase="train"):
+            record_client_metrics(partition_id=0, phase="train", num_examples=12, loss=0.4)
+
+        assert not received_spans
+        assert not received_metrics
+
+        telemetry.flush_telemetry(timeout_millis=2000)
+        assert "fl.client.train" in received_spans
+        assert {"fl.client.examples", "fl.client.loss"} <= set(received_metrics)
+    finally:
+        shutdown_telemetry()
+        server.stop(grace=0)
 
 
 def test_flush_telemetry_fails_fast_when_collector_is_down(monkeypatch: pytest.MonkeyPatch) -> None:

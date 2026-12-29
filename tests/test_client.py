@@ -216,6 +216,15 @@ def test_client_app_flushes_telemetry_after_each_pass(monkeypatch: pytest.Monkey
         client_app.train(train_msg, ctx)
     assert flushes == 3
 
+    monkeypatch.setattr(
+        client_app,
+        "test_fn",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("boom-eval")),
+    )
+    with pytest.raises(RuntimeError, match="boom-eval"):
+        client_app.evaluate(eval_msg, ctx)
+    assert flushes == 4
+
 
 def test_client_app_initializes_telemetry_with_client_mode(
     monkeypatch: pytest.MonkeyPatch,
