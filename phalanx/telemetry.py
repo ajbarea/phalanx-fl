@@ -19,7 +19,6 @@ import time
 import warnings
 from collections.abc import Generator
 from contextlib import contextmanager, suppress
-from multiprocessing import util as mp_util
 from typing import Any
 
 from opentelemetry.sdk.metrics import MeterProvider
@@ -222,8 +221,6 @@ def init_telemetry(
         if not _atexit_registered:
             atexit.register(shutdown_telemetry)
             _atexit_registered = True
-        # multiprocessing.Process skips atexit on exit; Finalize covers spawned workers.
-        mp_util.Finalize(None, shutdown_telemetry, exitpriority=0)
         _active_config = requested
         _initialized = True
 

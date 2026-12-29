@@ -222,9 +222,24 @@ def test_later_init_with_different_service_or_exporter_warns_once(
     assert "console" in msg
     assert "none" in msg
 
+    # Different OTLP endpoint emits one warning naming both endpoints.
+    shutdown_telemetry()
+    recwarn.clear()
+    init_telemetry(service_name="svc-a", otlp_endpoint="http://127.0.0.1:4317")
+    init_telemetry(service_name="svc-a", otlp_endpoint="http://127.0.0.1:4318")
+    init_telemetry(service_name="svc-a", otlp_endpoint="http://127.0.0.1:4318")
+
+    endpoint_warnings = [
+        w
+        for w in recwarn
+        if "http://127.0.0.1:4317" in str(w.message) and "http://127.0.0.1:4318" in str(w.message)
+    ]
+    assert len(endpoint_warnings) == 1
+
 
 def test_telemetry_has_no_fork_reset_hook() -> None:
     assert not hasattr(telemetry, "_reset_after_fork")
+    assert not hasattr(telemetry, "mp_util")
     assert "fork" not in (telemetry.__doc__ or "").lower()
     assert "fork" not in (init_telemetry.__doc__ or "").lower()
 
@@ -416,7 +431,8 @@ def test_flush_telemetry_exports_traces_and_metrics_before_shutdown(
     received_metrics: list[str] = []
 
     class _TraceServicer(trace_service_pb2_grpc.TraceServiceServicer):
-        def Export(self, request: Any, _context: Any) -> Any:
+        def Export(self, request: Any, context: Any) -> Any:  # noqa: N802
+            del context
             for rs in request.resource_spans:
                 for ss in rs.scope_spans:
                     for span in ss.spans:
@@ -424,7 +440,8 @@ def test_flush_telemetry_exports_traces_and_metrics_before_shutdown(
             return trace_service_pb2.ExportTraceServiceResponse()
 
     class _MetricsServicer(metrics_service_pb2_grpc.MetricsServiceServicer):
-        def Export(self, request: Any, _context: Any) -> Any:
+        def Export(self, request: Any, context: Any) -> Any:  # noqa: N802
+            del context
             for rm in request.resource_metrics:
                 for sm in rm.scope_metrics:
                     for metric in sm.metrics:
