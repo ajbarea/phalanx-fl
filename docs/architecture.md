@@ -104,10 +104,11 @@ For OTLP export timeouts, the server uses OpenTelemetry's standard settings
 `OTEL_EXPORTER_OTLP_TIMEOUT`, or 10 s), preserving exporter retries across transient outages
 or slow TLS collectors. Client passes (`client=True`) default the OTLP exporter timeout to
 0.5 s only when none of those three variables is set, keeping worker exit fast when a
-collector stops answering. The cost is loss on a slow path: over TLS, a client's span was
-lost from a 200 ms round trip and its metrics too at 600 ms, and a collector that is down when a
-client exits gets nothing from it. For clients that are not on the collector's network, set
-`OTEL_EXPORTER_OTLP_TIMEOUT=10`; worker exit then waits longer when the collector does not answer.
+collector stops answering. The cost is loss on a slow path. Over TLS, a client process that made
+one pass lost its span from a 200 ms round trip and its metrics too at 600 ms, and a collector
+that was down when it exited got nothing. For clients that are not on the collector's network, set
+`OTEL_EXPORTER_OTLP_TIMEOUT=10`: all of these then arrived, but worker exit took 20 to 30 s when
+the collector did not answer.
 
 Each round also records `fl.round.duration` (histogram, `s`), read from the round span's own
 start and end, and each message's size as `fl.message.size` (histogram, `By`) with

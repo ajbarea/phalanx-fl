@@ -671,7 +671,7 @@ def test_flush_telemetry_keeps_one_flush_in_flight_per_provider() -> None:
         release.set()
 
     assert finished.wait(timeout=2.0)
-    # Wait briefly until the flush thread's finally cleanup finishes so a new pass starts one.
+    # A pass once the flush has finished flushes again.
     deadline = time.monotonic() + 2.0
     while calls == 1 and time.monotonic() < deadline:
         telemetry.flush_telemetry(timeout_millis=200)
