@@ -44,7 +44,7 @@ manifests; every figure quoted anywhere comes from them.
 
 | path | contents |
 |---|---|
-| `results/summary.md` | per scenario and rule: final accuracy, final attack success, mean attack success over the attack rounds (median [min, max] over seeds), share of attack rounds the attacker was farthest, its median rank while honest |
+| `results/summary.md` | per scenario and rule: final accuracy, final attack success, mean attack success over the attack rounds (median [min, max] over seeds), share of attack rounds the attacker was farthest, its median rank while honest, and `failures` (`0 recorded` when every manifest records empty `client_failures` and `aggregation_skipped_rounds`, or `failures unknown` for legacy manifests without those fields) |
 | `results/summary.csv` | the same, one numeric column per median / min / max |
 | `results/summary.tex` | the same as a booktabs table that fits one text column (`\input` it inside a `table`) |
 | `results/rounds.csv` | every run, every round: accuracy, loss, attack success, attacker outlier rank |
