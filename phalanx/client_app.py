@@ -102,7 +102,7 @@ def train(msg: Message, context: Context) -> Message:
     # flwr config values are a broad union (bool/int/float/str/bytes); read as Any.
     cfg: Any = context.run_config
     node: Any = context.node_config
-    init_telemetry(service_name=str(cfg["otel-service-name"]))
+    init_telemetry(service_name=str(cfg["otel-service-name"]), client=True)
     partition_id = int(node["partition-id"])
     num_partitions = int(node["num-partitions"])
     rnd = _server_round(msg)
@@ -165,7 +165,7 @@ def evaluate(msg: Message, context: Context) -> Message:
     """Evaluate the broadcast adapters on this client's local test partition."""
     cfg: Any = context.run_config
     node: Any = context.node_config
-    init_telemetry(service_name=str(cfg["otel-service-name"]))
+    init_telemetry(service_name=str(cfg["otel-service-name"]), client=True)
     partition_id = int(node["partition-id"])
     num_partitions = int(node["num-partitions"])
     rnd = _server_round(msg)

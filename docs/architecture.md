@@ -99,6 +99,13 @@ Client-side, each pass emits an `fl.client.train` or
 `fl.partition_id` and `fl.phase` (`train` | `evaluate`), then flushes with a short timeout
 so worker termination cannot drop buffered points.
 
+For OTLP export timeouts, the server uses OpenTelemetry's standard settings
+(`OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`, `OTEL_EXPORTER_OTLP_METRICS_TIMEOUT`,
+`OTEL_EXPORTER_OTLP_TIMEOUT`, or 10 s), preserving exporter retries across transient outages
+or slow TLS collectors. Client passes (`client=True`) default the OTLP exporter timeout to
+0.5 s only when none of those three variables is set, keeping worker exit fast when a
+collector stops answering.
+
 Each round also records `fl.round.duration` (histogram, `s`), read from the round span's own
 start and end, and each message's size as `fl.message.size` (histogram, `By`) with
 `fl.message.type` (`train` | `evaluate`) and `fl.message.direction` (`server_to_client` |

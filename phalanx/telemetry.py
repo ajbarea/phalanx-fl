@@ -36,7 +36,12 @@ from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapProp
 
 _DEFAULT_SERVICE = "phalanx-fl"
 _DEFAULT_FLUSH_TIMEOUT_MS = 500
-_DEFAULT_OTLP_TIMEOUT_S = 0.5
+_DEFAULT_CLIENT_OTLP_TIMEOUT_S = 0.5
+_OTLP_TIMEOUT_VARS = (
+    "OTEL_EXPORTER_OTLP_TIMEOUT",
+    "OTEL_EXPORTER_OTLP_TRACES_TIMEOUT",
+    "OTEL_EXPORTER_OTLP_METRICS_TIMEOUT",
+)
 
 # Doubling buckets, as semconv's GenAI durations use: rounds run from seconds on a GPU to
 # tens of minutes with a full global evaluation on CPU.
@@ -80,6 +85,7 @@ def init_telemetry(
     span_exporter: SpanExporter | None = None,
     metric_reader: MetricReader | None = None,
     otlp_endpoint: str | None = None,
+    client: bool = False,
 ) -> None:
     """Configure tracing + metrics once per process (thread-safe).
 
@@ -87,6 +93,13 @@ def init_telemetry(
     follows the spec's ``OTEL_TRACES_EXPORTER`` / ``OTEL_METRICS_EXPORTER`` (see
     ``_exporters``), and OTLP exports only when ``OTEL_EXPORTER_OTLP_ENDPOINT`` (or
     ``otlp_endpoint``) is set: with neither, telemetry is recorded but not exported.
+
+    By default (``client=False``, used by the server), OTLP exporters use OpenTelemetry's
+    timeout settings (``OTEL_EXPORTER_OTLP_TRACES_TIMEOUT``,
+    ``OTEL_EXPORTER_OTLP_METRICS_TIMEOUT``, ``OTEL_EXPORTER_OTLP_TIMEOUT``, or 10 s) so
+    exporter retries work across transient outages or slow TLS collectors. Client passes
+    (``client=True``) default the exporter timeout to 0.5 s when none of those three
+    variables is set, keeping worker exit fast when a collector stops answering.
     """
     global _tracer, _meter, _instruments, _atexit_registered, _initialized, _active_config
 
@@ -130,7 +143,11 @@ def init_telemetry(
             from opentelemetry.sdk.trace.export import ConsoleSpanExporter
 
             tracer_provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter()))
-        otlp_timeout = None if os.getenv("OTEL_EXPORTER_OTLP_TIMEOUT") else _DEFAULT_OTLP_TIMEOUT_S
+        otlp_timeout = (
+            _DEFAULT_CLIENT_OTLP_TIMEOUT_S
+            if client and not any(os.getenv(var) for var in _OTLP_TIMEOUT_VARS)
+            else None
+        )
         if "otlp" in traces and endpoint:
             from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import (
                 OTLPSpanExporter,

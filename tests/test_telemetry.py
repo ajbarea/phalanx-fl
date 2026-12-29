@@ -403,3 +403,60 @@ def test_flush_telemetry_fails_fast_when_collector_is_down(monkeypatch: pytest.M
     with client_span(rnd=2, partition_id=0, phase="evaluate"):
         record_client_metrics(partition_id=0, phase="evaluate", num_examples=5, loss=0.4)
     telemetry.flush_telemetry(timeout_millis=500)
+
+
+@pytest.mark.parametrize(
+    ("client", "env_vars", "expected_span", "expected_metric"),
+    [
+        (False, {}, 10, 10),
+        (False, {"OTEL_EXPORTER_OTLP_TIMEOUT": "3"}, 3.0, 3.0),
+        (False, {"OTEL_EXPORTER_OTLP_TRACES_TIMEOUT": "4"}, 4.0, 10),
+        (False, {"OTEL_EXPORTER_OTLP_METRICS_TIMEOUT": "6"}, 10, 6.0),
+        (True, {}, 0.5, 0.5),
+        (True, {"OTEL_EXPORTER_OTLP_TIMEOUT": "3"}, 3.0, 3.0),
+        (True, {"OTEL_EXPORTER_OTLP_TRACES_TIMEOUT": "4"}, 4.0, 10),
+        (True, {"OTEL_EXPORTER_OTLP_METRICS_TIMEOUT": "6"}, 10, 6.0),
+    ],
+)
+def test_otlp_exporter_timeout_follows_role_and_spec_vars(
+    monkeypatch: pytest.MonkeyPatch,
+    client: bool,
+    env_vars: dict[str, str],
+    expected_span: float,
+    expected_metric: float,
+) -> None:
+    from opentelemetry.exporter.otlp.proto.grpc import metric_exporter, trace_exporter
+
+    span_timeouts: list[float] = []
+    metric_timeouts: list[float] = []
+
+    class _SpanRecorder(trace_exporter.OTLPSpanExporter):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            span_timeouts.append(self._timeout)
+
+    class _MetricRecorder(metric_exporter.OTLPMetricExporter):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            metric_timeouts.append(self._timeout)
+
+    monkeypatch.setattr(trace_exporter, "OTLPSpanExporter", _SpanRecorder)
+    monkeypatch.setattr(metric_exporter, "OTLPMetricExporter", _MetricRecorder)
+    monkeypatch.setenv("OTEL_TRACES_EXPORTER", "otlp")
+    monkeypatch.setenv("OTEL_METRICS_EXPORTER", "otlp")
+    for var in (
+        "OTEL_EXPORTER_OTLP_TIMEOUT",
+        "OTEL_EXPORTER_OTLP_TRACES_TIMEOUT",
+        "OTEL_EXPORTER_OTLP_METRICS_TIMEOUT",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    for key, value in env_vars.items():
+        monkeypatch.setenv(key, value)
+
+    init_telemetry(
+        service_name="phalanx-test",
+        otlp_endpoint="http://127.0.0.1:1",
+        client=client,
+    )
+    assert span_timeouts == [expected_span]
+    assert metric_timeouts == [expected_metric]
