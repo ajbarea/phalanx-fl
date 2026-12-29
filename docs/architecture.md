@@ -75,7 +75,8 @@ metrics.
 ## The OpenTelemetry layer
 
 `telemetry.py` keeps its tracer/meter providers module-local (off the OTel globals)
-so tests can re-initialise between cases. `init_telemetry` chooses an exporter per
+so tests can shut down and re-initialise between cases; within a process,
+`init_telemetry` sets up once (thread-safe). It chooses an exporter per
 signal:
 
 - an injected in-memory exporter (unit tests),
@@ -94,7 +95,20 @@ phase: `fl.train_clients` and `fl.train_ess` describe the replies that produced 
 adapters, `fl.evaluate_clients`
 and `fl.evaluate_ess` the replies behind `fl.loss` / `fl.accuracy`.
 Client-side, each pass emits an `fl.client.train` or
-`fl.client.evaluate` span and `fl.client.examples` / `fl.client.loss` metrics.
+`fl.client.evaluate` span and `fl.client.examples` / `fl.client.loss` metrics tagged with
+`fl.partition_id` and `fl.phase` (`train` | `evaluate`), then flushes for up to
+0.5 s, so a simulation that kills its workers keeps the points a collector accepts in that time.
+
+For OTLP export timeouts, the server uses OpenTelemetry's standard settings
+(`OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`, `OTEL_EXPORTER_OTLP_METRICS_TIMEOUT`,
+`OTEL_EXPORTER_OTLP_TIMEOUT`, or 10 s), preserving exporter retries across transient outages
+or slow TLS collectors. Client passes (`client=True`) default the OTLP exporter timeout to
+0.5 s only when none of those three variables is set, keeping worker exit fast when a
+collector stops answering. The cost is loss on a slow path. Over TLS, a client process that made
+one pass lost its span from a 200 ms round trip and its metrics too at 600 ms, and a collector
+that was down when it exited got nothing. For clients that are not on the collector's network, set
+`OTEL_EXPORTER_OTLP_TIMEOUT=10`: all of these then arrived, but worker exit took 20 to 30 s when
+the collector did not answer.
 
 Each round also records `fl.round.duration` (histogram, `s`), read from the round span's own
 start and end, and each message's size as `fl.message.size` (histogram, `By`) with
