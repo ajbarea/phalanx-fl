@@ -20,7 +20,8 @@ Targets, in dependency order:
 
 1. `make sync` — `uv sync --all-extras` (torch: CPU, CUDA 13 on Linux aarch64; HF stack; experiments; dev group).
 2. `make lint` — `ruff format --check` + `ruff check` + `ty check` + `actionlint`.
-3. `make test` — `uv run --all-extras python -m pytest`.
+3. `make test` — `uv run --all-extras python -m pytest`; in CI, a skip that `tests/ci-skips.toml` does not name fails it
+   (`tests/ci_skips.py`, a copy of techne's).
 4. `make audit` — `pip-audit` over the locked deps.
 5. `make zizmor` — security scan of `.github/workflows/`; set `GH_TOKEN` for the online audits.
 

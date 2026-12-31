@@ -9,6 +9,9 @@ import pytest
 
 from phalanx.telemetry import shutdown_telemetry
 
+# In CI, a skip that ci-skips.toml does not name fails the run.
+pytest_plugins = ["ci_skips"]
+
 
 @pytest.fixture(autouse=True)
 def _reset_telemetry() -> Iterator[None]:
