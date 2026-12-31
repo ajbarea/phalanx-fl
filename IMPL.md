@@ -4,6 +4,10 @@ The current slice only. `ROADMAP.md` holds the plan and the findings from shippe
 
 ## Now
 
+Branch `ci/skips-declared`: in CI, a test that skips fails the run unless `tests/ci-skips.toml` names it
+(ajbarea/techne#763). `tests/ci_skips.py` is techne's copy, edit it there. Verify: `CI=true uv run
+--all-extras python -m pytest tests/test_ci_skips.py`. Next: review, CI, then the orchestrator merges.
+
 No feature slice is open. The v2 observability line shipped on 2026-10-04 (#119, #120, #121).
 
 The last changes were dependency and CI upkeep:
