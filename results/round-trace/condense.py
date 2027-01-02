@@ -1,8 +1,9 @@
 """Join one run's raw telemetry (collect.py) to its manifest: the record the site draws from.
 
-    uv run python results/round-trace/condense.py telemetry.jsonl runs/run-<stamp>.json iid.json
+    uv run python results/round-trace/condense.py telemetry.jsonl runs/run-<stamp>.json run.json
 
-Nothing is rounded or dropped from a span. Each client span also gets ``metrics``: the
+A span keeps its name, ids, times, status and attributes, unrounded. Its kind and links are
+dropped, and of an event only the name is kept. Each client span also gets ``metrics``: the
 ``fl.client.examples`` and ``fl.client.loss`` its own process recorded while it was open.
 """
 

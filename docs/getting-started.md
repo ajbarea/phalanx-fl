@@ -93,7 +93,7 @@ Nothing is sent anywhere until you ask. Pick one:
 
 !!! warning "Set the variables before the first run"
 
-    `flwr run` starts a background server the first time, and that server keeps the settings it started with. If a later run shows no trace, stop `flower-superlink` and run again.
+    `flwr run` starts a background server the first time, and that server keeps the settings it started with. If a later run shows no trace, stop `flower-superexec` and `flower-superlink`, then run again.
 
 ## Find the record
 
@@ -102,4 +102,4 @@ Every finished run writes `runs/run-<time>.json`. It holds the commit, package v
 ## Next
 
 - Change the data, the model or the merging rule in [Settings](configuration.md).
-- See what has been learned so far in [Results](results.md).
+- See what two experiments found in [Results](results.md).

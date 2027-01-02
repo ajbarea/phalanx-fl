@@ -4,20 +4,19 @@ The current slice only. `ROADMAP.md` holds the plan and the findings from shippe
 
 ## Now
 
-Branch `ci/skips-declared`: in CI, a test that skips fails the run unless `tests/ci-skips.toml` names it
-(ajbarea/techne#763). `tests/ci_skips.py` is techne's copy, edit it there. Verify: `CI=true uv run
---all-extras python -m pytest tests/test_ci_skips.py`. Next: review, CI, then the orchestrator merges.
+Branch `docs/site-611`: the docs site opens with one real traced round and has a results page a
+newcomer can read (ajbarea/techne#611). The first review's findings are fixed.
 
-No feature slice is open. The v2 observability line shipped on 2026-10-04 (#119, #120, #121).
+- `results/docs_figures.py` writes every figure and table from the run manifests. `--check` fails
+  when a manifest changes, or when a page loses a block that `PLACES` lists.
+- `results/round-trace/` is the traced round, with the scripts that recorded it.
+- `ARCHITECTURE.md` moved out of `docs/`: the site is for users, the repository for contributors.
+- `overrides/partials/copyright.html` is techne's file. Its year is changed here first, so techne's
+  copy needs the same change before the next docs-site sync.
 
-The last changes were dependency and CI upkeep:
+Next: commit, a fresh review of the changes, CI, then the merge.
 
-- `ray` and `datasets` are overridden past upstream pins to reach security fixes (#147, #148).
-  `[tool.uv]` in `pyproject.toml` gives the reason for each and when to drop it.
-- ty is held to one minor (`>=1.5,<1.6`), since a ty minor may add errors (#146).
-- CI installs uv 0.14.0 by hash, because setup-uv v10.4.2 has no hash for it (#149).
-
-## Next
+## Later
 
 - Run-level replay: a seeded client sampler ordered by `partition-id`, and a test that two runs
   match round for round. It is the one open v1 item in `ROADMAP.md`.
@@ -27,10 +26,8 @@ The last changes were dependency and CI upkeep:
 
 ## Verify
 
-`make lint`, `make zizmor`, `make test` and `make audit`. The unit tests never start Ray, so a
-change to flwr, ray or the app config also needs `make smoke`. Read its result from
-`Received N results and 0 failures`, as `AGENTS.md` explains.
+`make lint`, `make test`, `uv run python results/docs_figures.py --check` and
+`uv run zensical build --clean --strict`. Nothing here starts a run.
 
-A run installs its own environment from `pyproject.toml`, so its package versions can differ
-from `uv.lock`. The run manifest under `runs/` records the versions it used for flwr,
-flwr-datasets, torch, transformers and peft; ray and datasets are not among them.
+A change to flwr, ray or the app config also needs `make smoke`, since the unit tests never start
+Ray. Read its result from `Received N results and 0 failures`, as `AGENTS.md` explains.

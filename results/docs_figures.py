@@ -4,10 +4,12 @@
     uv run python results/docs_figures.py --check   # fail when a block is out of date
 
 Each block sits in a page between ``<!-- figure: NAME -->`` and ``<!-- /figure -->``. Every
-number in it is read from ``results/`` or ``experiments/``; none is typed here.
+number in it is read from the run manifests in ``results/`` and ``experiments/``; none is typed
+here, and none goes through a rounded summary. A block also carries a hash of the manifests it
+was drawn from, so ``--check`` fails on any change to one, and when a block of ``PLACES`` is gone.
 """
 
-import csv
+import hashlib
 import json
 import re
 import statistics
@@ -18,14 +20,17 @@ from pathlib import Path
 from textwrap import indent
 from typing import Any
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "experiments" / "financial_poisoning"))
+import sweep  # noqa: E402  (the grid that made the poisoning runs, and its manifest check)
+
 # Markdown parses the sections these figures stand in, and keeps a figure whole only when
 # everything inside its outer element is inline: spans, never div or p.
 NL = "\n"
-ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 TRACE = ROOT / "results" / "round-trace" / "run.json"
 ARMS = ROOT / "results" / "global-eval-arms"
-POISONING = ROOT / "experiments" / "financial_poisoning" / "results" / "summary.csv"
+POISONING = sweep.RUNS
 
 SPLITS = {"dirichlet": "Uneven", "iid": "Even"}
 RULES = {
@@ -156,9 +161,14 @@ def _view(name: str, window: Window, run: Run, span: Span, clients: list[Span]) 
     ids = sorted({c["attributes"]["fl.partition_id"] for c in clients})
     rows = {client: i + 1 for i, client in enumerate(ids)}
     facts = _round_facts(run, span)
-    cut = (window.start - span["start_ns"]) / 1e9
-    label = f"The last {seconds(span) - cut:.1f} s of the round" if cut else "The whole round"
-    whole = _bar(span, "round cut" if cut else "round", window, 0.0, facts, label)
+    left = (window.start - span["start_ns"]) / 1e9
+    length = (window.end - window.start) / 1e9
+    kind, label = "round", "The whole round"
+    if window.end < span["end_ns"]:
+        kind, label = "round cut cut-end", f"{length:.1f} s of the round"
+    elif left:
+        kind, label = "round cut", f"The last {length:.1f} s of the round"
+    whole = _bar(span, kind, window, 0.0, facts, label)
     lines = [
         '<span class="trace-row"><span class="trace-name">Server</span>'
         f'<span class="trace-lane">{whole}</span></span>'
@@ -168,23 +178,22 @@ def _view(name: str, window: Window, run: Run, span: Span, clients: list[Span]) 
         for c in clients:
             if c["attributes"]["fl.partition_id"] != client or not window.holds(c):
                 continue
-            kind = c["attributes"]["fl.phase"]
-            bars.append(_bar(c, kind, window, cursor, _client_facts(c), f"{seconds(c):.2f} s"))
+            phase = c["attributes"]["fl.phase"]
+            bars.append(_bar(c, phase, window, cursor, _client_facts(c), f"{seconds(c):.2f} s"))
             cursor = window.at(c["end_ns"])
         lines.append(
             f'<span class="trace-row"><span class="trace-name">Bank {client}</span>'
             f'<span class="trace-lane">{"".join(bars)}</span></span>'
         )
-    left = (window.start - span["start_ns"]) / 1e9
-    length = (window.end - window.start) / 1e9
     quiet = window.at(min(c["start_ns"] for c in clients))
     note = (
         ""
-        if cut
+        if left
         else f'<span class="trace-note" style="--w:{quiet:.4f}">'
-        "<span>The simulation is starting its worker process</span></span>"
+        "<span>Probably the simulation starting its worker process</span></span>"
     )
-    marks = "".join(f"<span>{left + length * i / 4:.1f} s</span>" for i in range(5))
+    places = 1 if length > 4 else 2  # in a short view a tenth is too coarse: the steps look uneven
+    marks = "".join(f"<span>{left + length * i / 4:.{places}f} s</span>" for i in range(5))
     return (
         f'<span class="trace-view" data-view="{name}"><span class="trace-rows">'
         f"\n{NL.join(lines)}\n{_threads(window, trains, checks, rows)}{note}\n</span>\n"
@@ -229,7 +238,7 @@ def round_trace(prefix: str) -> str:
 </span>
 {views}
 <span class="trace-source">Five simulated banks learn to read financial news, one at a time, \
-on one PC without a GPU. Recorded {_day(run)} at commit {run["git"]["commit"][:9]}. Point at a \
+on the processor of one PC. Recorded {_day(run)} at commit {run["git"]["commit"][:9]}. Point at a \
 bar, or tap it. <a href="{prefix}results/#the-traced-round">What was run</a></span>
 </div>"""
 
@@ -247,23 +256,47 @@ def _axis(ticks: list[int], limit: float, unit: str = "%") -> str:
     return f'<span class="ranges-axis" aria-hidden="true">{marks}</span>'
 
 
-def poisoning_rows() -> dict[tuple[str, str], dict[str, str]]:
-    with POISONING.open() as f:
-        return {(r["scenario"], r["rule"]): r for r in csv.DictReader(f)}
+Stats = tuple[float, float, float]
 
 
-def _stat(row: dict[str, str], key: str) -> tuple[float, float, float]:
-    return tuple(float(row[f"{key}_{part}"]) for part in ("min", "median", "max"))  # ty: ignore[invalid-return-type]
+def poisoning_runs() -> dict[tuple[str, str], list[Run]]:
+    """Every run of the sweep by scenario and rule, each checked against the grid that made it."""
+    cells: dict[tuple[str, str], list[Run]] = {}
+    seeds: dict[tuple[str, str], list[int]] = {}
+    for path in sorted(POISONING.glob("*.json")):
+        scenario, rule, seed = path.stem.split("__")
+        number = int(seed.removeprefix("s"))
+        run = sweep.validate_manifest(
+            path, scenario=scenario, strategy=rule, seed=number, allow_legacy=True
+        )
+        cells.setdefault((scenario, rule), []).append(run)
+        seeds.setdefault((scenario, rule), []).append(number)
+    wanted = {(scenario, rule) for scenario in sweep.SCENARIOS for rule in RULES}
+    if set(cells) != wanted or len({tuple(s) for s in seeds.values()}) != 1:
+        raise ValueError(f"{POISONING}: every scenario and rule needs a run for the same seeds")
+    return cells
+
+
+def attack_rounds(runs: list[Run], key: str) -> Stats:
+    """Lowest, median and highest over the seeds of ``key``'s mean in the attack rounds, in %."""
+    means = []
+    for run in runs:
+        # The sweep's commit called the server's scores ``heldout_metrics``.
+        scores = run.get("global_metrics") or run["heldout_metrics"]
+        window = range(sweep.ATTACK_START, sweep.ROUNDS + 1)
+        means.append(statistics.mean(scores[str(n)][key] for n in window) * 100)
+    return min(means), statistics.median(means), max(means)
 
 
 def poisoning(prefix: str) -> str:
     """Attack success per rule, without and with the lying bank."""
-    rows = poisoning_rows()
-    key, limit = "mean_attack_success_attack_rounds_pct", 80.0
+    cells = poisoning_runs()
+    key, limit = "attack_success_rate", 80.0
+    seeds = len(cells["clean", "fedavg"])
     lines = []
     for rule, name in RULES.items():
-        honest = _stat(rows["clean", rule], key)
-        lying = _stat(rows["flip-boosted", rule], key)
+        honest = attack_rounds(cells["clean", rule], key)
+        lying = attack_rounds(cells["flip-boosted", rule], key)
         label = f"{lying[1]:.0f}%"
         spoken = (
             f"{name}: {honest[1]:.1f}% with no liar, {lying[1]:.1f}% with one "
@@ -278,12 +311,13 @@ def poisoning(prefix: str) -> str:
         )
     return f"""<figure class="ranges">
 <span class="ranges-title">Bad news the shared model calls good news</span>
-<span class="ranges-key"><span class="a">All 12 banks honest</span>\
+<span class="ranges-key"><span class="a">All {sweep.NUM_CLIENTS} banks honest</span>\
 <span class="b">One bank lies and shouts</span></span>
 {NL.join(lines)}
 {_axis([0, 20, 40, 60, 80], limit)}
 <span class="ranges-note">Share of truly negative sentences labelled positive, \
-averaged over rounds 6 to 20, while the bank attacks. Dot: median of 3 seeds. \
+averaged over rounds {sweep.ATTACK_START} to {sweep.ROUNDS}, while the bank attacks. \
+Dot: median of {seeds} seeds. \
 Bar: lowest to highest. The printed number is the median with the liar.</span>
 </figure>"""
 
@@ -329,17 +363,23 @@ Guessing scores 50%. The scale starts at 45%.</span>
 </figure>"""
 
 
+def _markdown(lines: list[str]) -> str:
+    """Lines that Markdown must still read, apart from the marker comments around them.
+
+    Without the blank lines a marker inside an indented note takes the table into its own
+    paragraph, and the reader sees the pipes.
+    """
+    return NL.join(["", *lines, ""])
+
+
 def poisoning_table(prefix: str) -> str:
-    rows = poisoning_rows()
+    runs = poisoning_runs()
 
     def cell(scenario: str, rule: str, key: str) -> str:
-        low, mid, high = _stat(rows[scenario, rule], key)
+        low, mid, high = attack_rounds(runs[scenario, rule], key)
         return f"**{mid:.1f}**<br>{low:.1f} to {high:.1f}"
 
-    success, accuracy = (
-        "mean_attack_success_attack_rounds_pct",
-        "mean_accuracy_attack_rounds_pct",
-    )
+    success, accuracy = "attack_success_rate", "accuracy"
     lines = [
         "| Merging rule | Called good, all honest | Called good, one lies | "
         "Called good, one lies and shouts | Accuracy, one lies and shouts |",
@@ -350,7 +390,7 @@ def poisoning_table(prefix: str) -> str:
         f"{cell('flip-boosted', rule, success)} | {cell('flip-boosted', rule, accuracy)} |"
         for rule, name in RULES.items()
     ]
-    return "\n".join(lines)
+    return _markdown(lines)
 
 
 def trace_table(prefix: str) -> str:
@@ -358,7 +398,7 @@ def trace_table(prefix: str) -> str:
     _, clients = one_round(load_trace())
     by = {(c["attributes"]["fl.partition_id"], c["attributes"]["fl.phase"]): c for c in clients}
     lines = [
-        "| Bank | Trains on | Training time | Training loss | Checks on | Checking time | Loss |",
+        "| Bank | Trains on | Training pass | Training loss | Checks on | Checking pass | Loss |",
         "|---|---|---|---|---|---|---|",
     ]
     for client in sorted({k[0] for k in by}):
@@ -371,7 +411,7 @@ def trace_table(prefix: str) -> str:
                 f"{c['metrics']['fl.client.loss']:.3f}",
             ]
         lines.append(f"| {' | '.join(cells)} |")
-    return "\n".join(lines)
+    return _markdown(lines)
 
 
 def trace_facts(prefix: str) -> str:
@@ -389,14 +429,16 @@ def trace_facts(prefix: str) -> str:
     sent = a["fl.round.message.size.server_to_client"] / 1000
     back = a["fl.round.message.size.client_to_server"] / 1000
     banks, equal = a["fl.train_clients"], a["fl.train_ess"]
-    return f"""- **The round took {seconds(span):.1f} seconds.** The first {wait:.1f} passed \
-before any bank started, while the simulation started its worker process.
+    text = f"""- **The round took {seconds(span):.1f} seconds.** The first {wait:.1f} passed \
+before any bank started, probably while the simulation started its worker process. \
+The trace shows the gap, not its cause.
 - **The banks are uneven.** The smallest trained on {min(counts)} sentences, the largest \
 on {max(counts)}. Averaged by size, {banks} banks count as {equal:.1f} equal ones.
 - **Little travels.** The server sent {sent:.0f} kB in all and got {back:.0f} kB back.
 - **Every bank answered.** The trace records {a["fl.failures"]} failures.
 - **Accuracy went from {pct(before)} to {pct(after)}** on \
 {run["global_metrics"]["1"]["num-examples"]} sentences no bank holds."""
+    return _markdown(text.splitlines())
 
 
 FIGURES: dict[str, Callable[[str], str]] = {
@@ -407,6 +449,20 @@ FIGURES: dict[str, Callable[[str], str]] = {
     "trace-table": trace_table,
     "trace-facts": trace_facts,
 }
+# The run manifests each block is drawn from.
+RECORDS: dict[str, Callable[[], list[Path]]] = {
+    "round-trace": lambda: [TRACE],
+    "poisoning": lambda: sorted(POISONING.glob("*.json")),
+    "split-accuracy": lambda: sorted(ARMS.glob("*.json")),
+    "poisoning-table": lambda: sorted(POISONING.glob("*.json")),
+    "trace-table": lambda: [TRACE],
+    "trace-facts": lambda: [TRACE],
+}
+# Every block of the site, in page order. A page that lost one is refused, not skipped.
+PLACES: dict[str, list[str]] = {
+    "index.md": ["round-trace", "poisoning"],
+    "results.md": ["poisoning", "poisoning-table", "split-accuracy", "trace-facts", "trace-table"],
+}
 # What a block holds may not contain another opening marker, so a page with a closing marker
 # missing keeps its text.
 BLOCK = re.compile(
@@ -414,33 +470,49 @@ BLOCK = re.compile(
 )
 
 
+def _stamp(name: str) -> str:
+    """How many manifests a block was drawn from, and a hash of their names and text."""
+    digest = hashlib.sha256()
+    paths = RECORDS[name]()
+    for path in paths:
+        digest.update(f"{path.name}\n{path.read_text()}\n".encode())
+    return f"<!-- records: {len(paths)}, sha256 {digest.hexdigest()[:16]} -->"
+
+
 def rendered(page: Path) -> str:
     """The page's text with each of its blocks drawn anew."""
-    prefix = (
-        "../" * len(page.relative_to(DOCS).with_suffix("").parts) if page.stem != "index" else ""
-    )
+    place = page.relative_to(DOCS)
+    prefix = "../" * len(place.with_suffix("").parts) if page.stem != "index" else ""
 
     def block(match: re.Match[str]) -> str:
         name = match[2]
-        text = f"<!-- figure: {name} -->\n{FIGURES[name](prefix)}\n<!-- /figure -->"
+        text = f"<!-- figure: {name} -->\n{_stamp(name)}\n{FIGURES[name](prefix)}\n<!-- /figure -->"
         return indent(text, match[1])
 
     text = page.read_text()
+    found, wanted = re.findall(r"<!-- figure: ([\w-]+) -->", text), PLACES.get(place.as_posix(), [])
+    if found != wanted:
+        raise ValueError(f"{place}: has the blocks {found}, but PLACES lists {wanted}")
     drawn, blocks = BLOCK.subn(block, text)
     if blocks != text.count("<!-- figure: ") or blocks != text.count("<!-- /figure -->"):
-        raise ValueError(f"{page}: a figure marker has no partner")
+        raise ValueError(f"{place}: a figure marker has no partner")
     return drawn
 
 
 def main() -> int:
-    stale = [p for p in sorted(DOCS.rglob("*.md")) if rendered(p) != p.read_text()]
+    pages = sorted({*DOCS.rglob("*.md"), *(DOCS / place for place in PLACES)})
+    try:
+        stale = {p: text for p in pages if (text := rendered(p)) != p.read_text()}
+    except (OSError, ValueError, KeyError, RuntimeError) as exc:
+        print(f"{type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
     if "--check" in sys.argv:
         for page in stale:
-            print(f"{page.relative_to(ROOT)}: run uv run python results/docs_figures.py")
+            print(f"{page.relative_to(DOCS)}: run uv run python results/docs_figures.py")
         return 1 if stale else 0
-    for page in stale:
-        page.write_text(rendered(page))
-        print(f"wrote {page.relative_to(ROOT)}")
+    for page, text in stale.items():
+        page.write_text(text)
+        print(f"wrote {page.relative_to(DOCS)}")
     return 0
 
 

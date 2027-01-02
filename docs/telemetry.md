@@ -4,7 +4,7 @@ description: Every span, attribute and metric a Phalanx run exports, how failure
 
 # Telemetry
 
-Each round of a run is one trace. The server opens a span for the round, and every client that trains or checks adds a span under it. That holds even though each client runs in its own process.
+Each round of a run is one trace. The server opens a span for the round, and every client that trains or checks adds a span under it. That holds even though the clients run in other processes than the server.
 
 ``` { .text .no-copy title="One round" }
 fl.round                      the whole round, seen from the server
@@ -25,6 +25,7 @@ fl.round                      the whole round, seen from the server
     | `fl.train_ess`, `fl.evaluate_ess` | How many equal clients those count as. See below. |
     | `fl.failures` | Failed or missing replies. |
     | `fl.round.message.size.server_to_client`, `fl.round.message.size.client_to_server` | Payload bytes each way. |
+    | `error.type` | Only when the round itself failed. See [Failures](#failures). |
 
 === "fl.client.train and fl.client.evaluate"
 
@@ -45,22 +46,24 @@ fl.round                      the whole round, seen from the server
 
 ## Metrics
 
+Every `fl.round.*` metric carries `fl.round`, the round's number.
+
 | Metric | Unit | Meaning |
 |---|---|---|
-| `fl.round.duration` | s | Wall time of a round. Histogram. |
+| `fl.round.duration` | s | Wall time of a round, with `error.type` when the round itself failed. Histogram. |
 | `fl.round.global_accuracy`, `fl.round.global_loss` | 1 | As above. Round 0 is the model before any training. |
 | `fl.round.accuracy`, `fl.round.loss` | 1 | The clients' own figures. |
 | `fl.round.train_clients`, `fl.round.evaluate_clients` | {client} | Clients that answered. |
 | `fl.round.train_ess`, `fl.round.evaluate_ess` | {client} | Equal clients they count as. |
-| `fl.round.failures` | {failure} | Counted by `error.type` and phase. |
-| `fl.message.size` | By | One message's payload, by type and direction. Histogram. |
-| `fl.client.examples`, `fl.client.loss` | {example}, 1 | Per client and phase. |
+| `fl.round.failures` | {failure} | Failed or missing replies, by `error.type` and `fl.message.type` (`train` or `evaluate`). |
+| `fl.message.size` | By | One message's payload, by `fl.message.type` and `fl.message.direction` (`server_to_client` or `client_to_server`). Histogram. |
+| `fl.client.examples`, `fl.client.loss` | {example}, 1 | Sentences or other examples a pass used, and its loss. By `fl.partition_id` and `fl.phase`. |
 
 Message sizes are what Flower counts in the records. A simulation has no network, so they are not network bytes.
 
 ## Failures
 
-A failed or missing reply does not stop a round. It becomes an `fl.client.failure` event on the round's span, with the client's node id and an `error.type`:
+A failed or missing reply does not stop a round. It becomes an `fl.client.failure` event on the round's span. The event holds the client's `fl.node.id`, the phase as `fl.message.type`, Flower's own `fl.error.code` if an error reply came, and an `error.type`:
 
 | `error.type` | What happened |
 |---|---|
@@ -73,7 +76,7 @@ A failed or missing reply does not stop a round. It becomes an `fl.client.failur
 | `mod_failed_precondition`, `invalid_fab` | Flower refused the message or the app bundle. |
 | `_OTHER` | Flower gave no more detail. |
 
-A round that still merged keeps a normal status. It is marked as an error only when the round itself failed: `no_client_updates`, `aggregation_skipped` or `global_evaluation_failed`.
+A round that still merged keeps a normal status. It is marked as an error only when the round itself failed. Its `error.type` is then `no_client_updates`, `aggregation_skipped` or `global_evaluation_failed`, and an event named `fl.` plus that word marks the moment.
 
 ## Where the data goes
 
@@ -90,7 +93,7 @@ By default nothing is sent anywhere. The standard OpenTelemetry variables decide
 
 !!! warning "A collector that is far away"
 
-    Client processes wait only half a second for the collector, so a run ends quickly when none answers. Over a slow or encrypted link that loses data. Set `OTEL_EXPORTER_OTLP_TIMEOUT=10` there. The price is a slower exit when the collector is down.
+    Client processes wait only half a second for the collector, so a run ends quickly when none answers. Over a slow or encrypted link that can lose data. Set `OTEL_EXPORTER_OTLP_TIMEOUT=10` there. The price is a slower exit when the collector is down.
 
 !!! bug "Two spans with one id"
 

@@ -60,8 +60,10 @@ committed run record, or to a run or test assertion in the same change:
 - `results/round-trace/run.json`: one traced round, with its span times and payload sizes. It
   is an example of a trace, never a benchmark.
 
-The docs site's figures and tables are written from these records by `results/docs_figures.py`
-(`--check` runs in the test suite). Edit the generator, not the marked blocks.
+The docs site's figures and tables are written straight from the run manifests by
+`results/docs_figures.py`. Each block holds a hash of them, so any change to a manifest
+makes `--check` fail until the blocks are drawn again. The test suite runs the same check. Edit
+the generator, not the marked blocks.
 
 ## fragile_docs
 

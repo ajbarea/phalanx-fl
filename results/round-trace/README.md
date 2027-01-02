@@ -4,14 +4,15 @@
 each training once on its own share of Financial PhraseBank. The docs site draws its home page
 figure from it (`results/docs_figures.py`).
 
-It is the run's manifest (`phalanx/provenance.py`) plus `spans`: all eleven spans as they were
-exported, unrounded. Each client span also holds `metrics`, the `fl.client.examples` and
+It is the run's manifest (`phalanx/provenance.py`) plus `spans`: all eleven spans, with their
+times and attributes unrounded. Each client span also holds `metrics`, the `fl.client.examples` and
 `fl.client.loss` its own process reported.
 
 - Commit `9bd4db11d`, clean tree, versions locked by `uv.lock` (listed in the file).
 - CPU only, one client at a time, two torch threads. It ran
   under a 2 GB memory limit and used 1.6 GB of it. Under a 1.5 GB limit it does not finish.
-- The first 9.7 s of the round are the simulation starting its worker process.
+- No bank starts in the first 9.7 s of the round, probably while the simulation starts its
+  worker process. The trace shows the gap, not its cause.
 - Train and evaluate spans of one bank share a span id: #163.
 
 Run it again, with no SuperLink already running:

@@ -11,6 +11,8 @@
 .md-typeset .trace {
   --name: 4.2rem;
   --row: 1.55rem;
+  /* Room for the longest facts under the rows. */
+  --facts: 3.7rem;
   position: relative;
   display: block;
   width: auto;
@@ -132,8 +134,8 @@
 .trace-view {
   display: none;
   position: relative;
-  /* Room for the facts under the rows, the same in every view, so nothing moves. */
-  padding-bottom: 4.1rem;
+  /* The same room in every view, so nothing moves. */
+  padding-bottom: calc(var(--facts) + 0.4rem);
 }
 
 .trace:has(#view-work:checked) [data-view="work"],
@@ -165,6 +167,9 @@
 /* The bars are placed by margin and width, both a share of the round, so the facts
    inside them can be positioned against the whole view. */
 .md-typeset .span {
+  display: grid;
+  grid-template: 100% / 100%;
+  align-items: center;
   flex: none;
   box-sizing: border-box;
   height: calc(var(--row) * 0.64);
@@ -177,6 +182,16 @@
   color: var(--span-ink);
   background: var(--span);
   cursor: pointer;
+}
+
+/* A check is a few pixels wide on a phone: a finger or a mouse gets the whole row's height
+   and at least 24px of width (WCAG 2.5.8) around it. */
+.md-typeset .span::before {
+  content: "";
+  grid-area: 1 / 1;
+  justify-self: center;
+  width: max(100%, 24px);
+  height: var(--row);
 }
 
 .span.train {
@@ -203,6 +218,16 @@
   border-image: linear-gradient(to right, transparent, var(--phx-server) 12rem) 1;
 }
 
+/* It also stops before the round did, so its bar has no right end either. */
+.md-typeset .span.cut-end {
+  --in: min(12rem, 40%);
+  --out: calc(100% - var(--in));
+  border-right: 0;
+  border-radius: 0;
+  background: linear-gradient(to right, transparent, var(--span) var(--in) var(--out), transparent);
+  border-image: linear-gradient(to right, transparent, var(--phx-server) var(--in) var(--out), transparent) 1;
+}
+
 .trace-note {
   position: absolute;
   top: calc(var(--row) * 3);
@@ -221,6 +246,7 @@
 }
 
 .span-time {
+  grid-area: 1 / 1;
   display: block;
   overflow: hidden;
   padding: 0 0.4rem;
@@ -269,13 +295,14 @@
   font-size: 0.66rem;
   color: var(--phx-text-muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* The line under the rows: the round, until a bar is pointed at. */
 .trace-facts {
   position: absolute;
   inset: auto 0 0 0;
-  height: 3.7rem;
+  height: var(--facts);
   display: flex;
   flex-wrap: wrap;
   align-content: center;
@@ -326,15 +353,11 @@
 @media (max-width: 720px) {
   .md-typeset .trace {
     --name: 3.6rem;
+    --facts: 6rem;
     padding: 0.8rem 0.75rem;
   }
 
-  .trace-view {
-    padding-bottom: 6.4rem;
-  }
-
   .trace-facts {
-    height: 6rem;
     gap: 0.1rem 1rem;
   }
 
@@ -346,6 +369,47 @@
 
   .trace-pick label {
     padding-inline: 0.42rem;
+  }
+}
+
+/* The checks' ticks have two decimals: a phone fits every second one. */
+@media (max-width: 480px) {
+  [data-view="checks"] .trace-axis span:nth-child(even) {
+    display: none;
+  }
+}
+
+/* The narrowest phones: taller facts, buttons on two lines, and every second tick. */
+@media (max-width: 380px) {
+  .md-typeset .trace {
+    --facts: 9.8rem;
+  }
+
+  .md-typeset .trace-pick {
+    width: 100%;
+    align-items: stretch;
+  }
+
+  .trace-pick label {
+    display: grid;
+    place-content: center;
+    flex: 1;
+    white-space: normal;
+    line-height: 1.3;
+  }
+
+  /* The server's label fits its bar; a bank's seconds do not. */
+  .span-time {
+    padding-inline: 0.25rem;
+    font-size: 0.6rem;
+  }
+
+  .span:not(.round) .span-time {
+    display: none;
+  }
+
+  .trace-axis span:nth-child(even) {
+    display: none;
   }
 }
 
@@ -542,6 +606,16 @@
 @media (max-width: 480px) {
   .md-typeset .ranges {
     --name: 5.6rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .ranges-lane b {
+    translate: 0.55rem -50%;
+  }
+
+  .ranges-axis span:nth-child(even) {
+    display: none;
   }
 }
 
