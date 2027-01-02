@@ -5,16 +5,15 @@ The current slice only. `ROADMAP.md` holds the plan and the findings from shippe
 ## Now
 
 Branch `docs/site-611`: the docs site opens with one real traced round and has a results page a
-newcomer can read (ajbarea/techne#611). The first review's findings are fixed.
+newcomer can read (ajbarea/techne#611). Two reviews are answered.
 
 - `results/docs_figures.py` writes every figure and table from the run manifests. `--check` fails
   when a manifest changes, or when a page loses a block that `PLACES` lists.
 - `results/round-trace/` is the traced round, with the scripts that recorded it.
 - `ARCHITECTURE.md` moved out of `docs/`: the site is for users, the repository for contributors.
-- `overrides/partials/copyright.html` is techne's file. Its year is changed here first, so techne's
-  copy needs the same change before the next docs-site sync.
+- The footer's 2026 is the year of first publication, as in `LICENSE`. It stays.
 
-Next: commit, a fresh review of the changes, CI, then the merge.
+Next: CI, then the merge. After it, Zensical 0.1 and `llms.txt` in a pull request of their own.
 
 ## Later
 

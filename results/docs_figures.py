@@ -84,7 +84,7 @@ def _client_facts(span: Span) -> tuple[str, list[tuple[str, str]]]:
     return f"Bank {client} {does}.", [
         ("Time", f"{seconds(span):.2f} s"),
         ("Sentences", f"{span['metrics']['fl.client.examples']:,}"),
-        ("Loss", f"{span['metrics']['fl.client.loss']:.3f}"),
+        ("Loss (lower is better)", f"{span['metrics']['fl.client.loss']:.3f}"),
     ]
 
 
@@ -97,7 +97,7 @@ def _round_facts(run: Run, span: Span) -> tuple[str, list[tuple[str, str]]]:
         ("Banks that answered", f"{a['fl.train_clients']} of {asked}"),
         ("Sent out", f"{a['fl.round.message.size.server_to_client'] / 1000:.0f} kB"),
         ("Sent back", f"{a['fl.round.message.size.client_to_server'] / 1000:.0f} kB"),
-        ("Loss on news no bank holds", f"{before:.3f} before, {after:.3f} after"),
+        ("Loss on news no bank holds (lower is better)", f"{before:.3f} before, {after:.3f} after"),
     ]
 
 
@@ -140,14 +140,12 @@ def _threads(window: Window, trains: list[Span], checks: list[Span], rows: dict[
         x0, y0 = window.at(t["end_ns"]) * 1000, rows[t["attributes"]["fl.partition_id"]] * 10 + 5
         mid = (x0 + merge) / 2
         d = f"M{x0:.1f} {y0}C{mid:.1f} {y0} {merge:.1f} {y0 / 2 + 5:.1f} {merge:.1f} 8"
-        paths.append(f'<path pathLength="1" style="--x:{x0 / 1000:.3f}" d="{d}"></path>')
+        paths.append(f'<path style="--x:{x0 / 1000:.3f}" d="{d}"></path>')
     for c in checks:
         x1, y1 = window.at(c["start_ns"]) * 1000, rows[c["attributes"]["fl.partition_id"]] * 10 + 5
         mid = (x1 + merge) / 2
         d = f"M{merge:.1f} 8C{merge:.1f} {y1 / 2 + 5:.1f} {mid:.1f} {y1} {x1:.1f} {y1}"
-        paths.append(
-            f'<path class="out" pathLength="1" style="--x:{merge / 1000:.3f}" d="{d}"></path>'
-        )
+        paths.append(f'<path class="out" style="--x:{merge / 1000:.3f}" d="{d}"></path>')
     height = (len(rows) + 1) * 10
     return (
         f'<svg class="trace-threads" viewBox="0 0 1000 {height}" preserveAspectRatio="none" '
@@ -322,13 +320,25 @@ Bar: lowest to highest. The printed number is the median with the liar.</span>
 </figure>"""
 
 
-def _arm_runs(split: str) -> list[Run]:
-    return [json.loads(p.read_text()) for p in sorted(ARMS.glob(f"{split}-*.json"))]
+def _arm_runs() -> dict[str, list[Run]]:
+    """The runs of the even and the uneven split, each checked against its own config."""
+    runs: dict[str, list[Run]] = {split: [] for split in SPLITS}
+    numbers: dict[str, list[str]] = {split: [] for split in SPLITS}
+    for path in sorted(ARMS.glob("*.json")):
+        split, number = path.stem.split("-")
+        run = json.loads(path.read_text())
+        if run["run_config"]["partitioner"] != split:
+            raise ValueError(f"{path}: the run's own partitioner is not {split}")
+        runs[split].append(run)
+        numbers[split].append(number)
+    if not numbers["iid"] or numbers["iid"] != numbers["dirichlet"]:
+        raise ValueError(f"{ARMS}: both splits need the same runs, found {numbers}")
+    return runs
 
 
 def split_accuracy(prefix: str) -> str:
-    """Global accuracy per round for the even and the uneven split, three draws each."""
-    runs = {split: _arm_runs(split) for split in ("iid", "dirichlet")}
+    """Global accuracy per round for the even and the uneven split."""
+    runs = _arm_runs()
     low, high = 45.0, 65.0
     lines = []
     rounds = sorted(runs["iid"][0]["global_metrics"], key=int)
@@ -358,7 +368,7 @@ def split_accuracy(prefix: str) -> str:
 <span class="ranges-key"><span class="a">Even split</span><span class="b">Uneven split</span></span>
 {NL.join(lines)}
 <span class="ranges-axis" aria-hidden="true">{ticks}</span>
-<span class="ranges-note">Dot: median of 3 runs. Bar: lowest to highest. \
+<span class="ranges-note">Dot: median of {len(runs["iid"])} runs. Bar: lowest to highest. \
 Guessing scores 50%. The scale starts at 45%.</span>
 </figure>"""
 
@@ -428,12 +438,11 @@ def trace_facts(prefix: str) -> str:
     ]
     sent = a["fl.round.message.size.server_to_client"] / 1000
     back = a["fl.round.message.size.client_to_server"] / 1000
-    banks, equal = a["fl.train_clients"], a["fl.train_ess"]
     text = f"""- **The round took {seconds(span):.1f} seconds.** The first {wait:.1f} passed \
 before any bank started, probably while the simulation started its worker process. \
 The trace shows the gap, not its cause.
 - **The banks are uneven.** The smallest trained on {min(counts)} sentences, the largest \
-on {max(counts)}. Averaged by size, {banks} banks count as {equal:.1f} equal ones.
+on {max(counts)}.
 - **Little travels.** The server sent {sent:.0f} kB in all and got {back:.0f} kB back.
 - **Every bank answered.** The trace records {a["fl.failures"]} failures.
 - **Accuracy went from {pct(before)} to {pct(after)}** on \

@@ -85,6 +85,23 @@ def test_check_fails_when_a_manifest_is_gone(
     assert "needs a run for the same seeds" in capsys.readouterr().err
 
 
+def test_the_split_runs_are_checked_too(copies: Path) -> None:
+    """A lost run, one under the other split's name, and no run at all: nothing is drawn."""
+    arms = copies / "arms"
+    even = (arms / "iid-1.json").read_text()
+    (arms / "iid-1.json").write_text((arms / "dirichlet-1.json").read_text())
+    with pytest.raises(ValueError, match="partitioner is not iid"):
+        figures.split_accuracy("")
+    (arms / "iid-1.json").write_text(even)
+    (arms / "dirichlet-1.json").unlink()
+    with pytest.raises(ValueError, match="both splits need the same runs"):
+        figures.split_accuracy("")
+    for path in arms.glob("*.json"):
+        path.unlink()
+    with pytest.raises(ValueError, match="both splits need the same runs"):
+        figures.split_accuracy("")
+
+
 @pytest.mark.parametrize(
     ("page", "name"), [(page, name) for page, names in figures.PLACES.items() for name in names]
 )

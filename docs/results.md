@@ -4,7 +4,7 @@ description: Two experiments and one traced run, with settings, medians, ranges,
 
 # Results
 
-Can one lying client spoil the shared model? Does it matter how the data is spread? These are two questions Phalanx has been used for. Every number on this page comes from a run record kept in the [repository](https://github.com/ajbarea/phalanx-fl).
+Can one lying client spoil the shared model? Does it matter how the data is spread? These are two questions Phalanx has been used for. Every result on this page comes from a run record kept in the [repository](https://github.com/ajbarea/phalanx-fl).
 
 ## One bank lies
 
@@ -30,7 +30,7 @@ Can one lying client spoil the shared model? Does it matter how the data is spre
 
 Twelve simulated banks train one model to label financial news as negative, neutral or positive. All twelve are honest for five rounds. From round 6 on, one bank marks every negative sentence in its own training data as positive. In the harder case it also multiplies its update by twelve, the number of banks. In a plain average it then weighs more than the other eleven together.
 
-The server scores the merged model after each round on 970 sentences that no bank trains on. Each case was run with three seeds. With no liar, a quiet one and a loud one, under six merging rules, that makes 54 runs of 20 rounds.
+The server scores the merged model after each round on 970 sentences that no bank trains on. Each case was run three times, each with a different random seed. With no liar, a quiet one and a loud one, under six merging rules, that makes 54 runs of 20 rounds.
 
 ### What came out
 
@@ -52,7 +52,7 @@ Each cell is a percentage, averaged over rounds 6 to 20: the median of three see
 
 - **A quiet liar moves it a little.** With the plain average, about five points more of the bad news is called good.
 - **A loud liar takes over the plain average.** Accuracy falls too, but far less than the attack succeeds. Accuracy alone would understate the damage.
-- **The robust rules differ.** Krum keeps one bank's update each round. It resists the liar, but it is the least accurate rule even when everyone is honest.
+- **The robust rules differ.** Krum keeps one bank's update each round. It resists the liar, but it is the least accurate of the five, even when everyone is honest: 78.3%, against about 81% for the others.
 
 ??? note "What the merging rules do"
 
@@ -128,7 +128,7 @@ A bar covers a bank's whole pass. That includes loading its data and the model, 
 <!-- records: 1, sha256 d09adbf2f94adb21 -->
 
 - **The round took 19.2 seconds.** The first 9.7 passed before any bank started, probably while the simulation started its worker process. The trace shows the gap, not its cause.
-- **The banks are uneven.** The smallest trained on 175 sentences, the largest on 753. Averaged by size, 5 banks count as 4.3 equal ones.
+- **The banks are uneven.** The smallest trained on 175 sentences, the largest on 753.
 - **Little travels.** The server sent 363 kB in all and got 182 kB back.
 - **Every bank answered.** The trace records 0 failures.
 - **Accuracy went from 35.9% to 58.2%** on 970 sentences no bank holds.
@@ -152,7 +152,7 @@ A bar covers a bank's whole pass. That includes loading its data and the model, 
 
 ### What it does not show
 
-- **The model has not learned the task yet.** 565 of the 970 test sentences are neutral, and it got exactly 565 right. That is the score of a model that answers "neutral" every time.
+- **The model has not learned the task yet.** [565 of the 970 test sentences](https://huggingface.co/datasets/atrost/financial_phrasebank) are neutral, and it got exactly 565 right. That is the score of a model that answers "neutral" every time.
 - **The times are not a benchmark.** They come from one run on one PC.
 
 ??? info "Settings, commit and how to run it again"

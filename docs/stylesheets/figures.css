@@ -194,6 +194,11 @@
   height: var(--row);
 }
 
+/* Where a check's tap area reaches over the end of a training bar, the bar wins. */
+.md-typeset .span.train {
+  z-index: 1;
+}
+
 .span.train {
   --span: var(--phx-teal);
   --span-ink: var(--phx-on-teal);
@@ -362,9 +367,20 @@
   }
 
   .trace-pick .show,
-  .trace-note,
   .short .span-time {
     display: none;
+  }
+
+  /* On several lines, in the empty stretch beside the banks. */
+  .trace-note {
+    font-size: 0.6rem;
+    line-height: 1.35;
+  }
+
+  .trace-note>span {
+    padding-inline: 0.3rem;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
   }
 
   .trace-pick label {
@@ -382,7 +398,7 @@
 /* The narrowest phones: taller facts, buttons on two lines, and every second tick. */
 @media (max-width: 380px) {
   .md-typeset .trace {
-    --facts: 9.8rem;
+    --facts: 10.8rem;
   }
 
   .md-typeset .trace-pick {
@@ -422,7 +438,6 @@
   }
 
   .trace-threads path {
-    stroke-dasharray: 1;
     animation: thread-run 0.35s ease-out calc(var(--x) * 1.8s) backwards;
   }
 
@@ -438,11 +453,7 @@
 
   @keyframes thread-run {
     from {
-      stroke-dashoffset: 1;
-    }
-
-    to {
-      stroke-dashoffset: 0;
+      opacity: 0;
     }
   }
 }

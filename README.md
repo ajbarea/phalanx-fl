@@ -150,6 +150,6 @@ Greek φάλαγξ: the infantry formation where many soldiers advance as one di
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand-white.png">
   <img src="docs/assets/brand.png" alt="" height="16" />
-</picture>&nbsp;&nbsp;2027 <a href="https://ajbarea.github.io/">AJ Barea</a>
+</picture>&nbsp;&nbsp;2026 <a href="https://ajbarea.github.io/">AJ Barea</a>
 
 </div>
