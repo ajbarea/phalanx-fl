@@ -635,7 +635,6 @@
   .md-typeset .trace .span,
   .md-typeset .trace-threads path {
     animation: none;
-    stroke-dasharray: none;
   }
 
   .trace-pick label:not(input:checked + label) {

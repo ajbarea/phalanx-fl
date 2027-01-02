@@ -325,7 +325,9 @@ def _arm_runs() -> dict[str, list[Run]]:
     runs: dict[str, list[Run]] = {split: [] for split in SPLITS}
     numbers: dict[str, list[str]] = {split: [] for split in SPLITS}
     for path in sorted(ARMS.glob("*.json")):
-        split, number = path.stem.split("-")
+        split, _, number = path.stem.partition("-")
+        if split not in SPLITS or not number.isdigit():
+            raise ValueError(f"{path}: not a run of either split")
         run = json.loads(path.read_text())
         if run["run_config"]["partitioner"] != split:
             raise ValueError(f"{path}: the run's own partitioner is not {split}")

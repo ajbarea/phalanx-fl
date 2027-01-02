@@ -93,6 +93,10 @@ def test_the_split_runs_are_checked_too(copies: Path) -> None:
     with pytest.raises(ValueError, match="partitioner is not iid"):
         figures.split_accuracy("")
     (arms / "iid-1.json").write_text(even)
+    (arms / "notes.json").write_text("{}")
+    with pytest.raises(ValueError, match=r"notes\.json: not a run"):
+        figures.split_accuracy("")
+    (arms / "notes.json").unlink()
     (arms / "dirichlet-1.json").unlink()
     with pytest.raises(ValueError, match="both splits need the same runs"):
         figures.split_accuracy("")
@@ -157,6 +161,19 @@ def test_robust_rules_stay_within_about_four_points() -> None:
     }
     assert gaps.pop("fedavg") > 40
     assert round(max(gaps.values())) == 4
+
+
+def test_krum_is_as_accurate_as_the_page_says() -> None:
+    """Results names these two figures in a sentence of its own."""
+    cells = figures.poisoning_runs()
+    honest = {
+        rule: figures.attack_rounds(cells["clean", rule], "accuracy")[1]
+        for rule in figures.RULES
+        if rule != "fedavg"
+    }
+    krum = honest.pop("krum")
+    assert {round(value) for value in honest.values()} == {81}
+    assert f"{krum:.1f}%, against about 81% for the others" in (DOCS / "results.md").read_text()
 
 
 def test_each_view_says_which_part_of_the_round_it_shows() -> None:
