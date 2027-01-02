@@ -221,6 +221,18 @@ def test_raw_table_markup_is_recognised() -> None:
     assert len(TABLE_MARKUP.findall(_shown(lost))) == 2
 
 
+def test_llms_txt_lists_every_page_with_its_own_description() -> None:
+    config = tomllib.loads((ROOT / "zensical.toml").read_text())["project"]
+    sections = config["plugins"]["llmstxt"]["sections"].values()
+    listed = {page: text for pages in sections for entry in pages for page, text in entry.items()}
+    wanted = {}
+    for path in DOCS.rglob("*.md"):
+        found = re.search(r"^description: (.+)$", path.read_text(), re.MULTILINE)
+        wanted[path.relative_to(DOCS).as_posix()] = found[1] if found else None
+    del wanted["index.md"]  # its text opens llms.txt already
+    assert listed == wanted
+
+
 def test_telemetry_page_names_every_span_attribute_event_and_metric() -> None:
     page = (DOCS / "telemetry.md").read_text()
     source = "".join(
