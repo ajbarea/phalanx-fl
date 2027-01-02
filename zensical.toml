@@ -35,6 +35,7 @@ features = [
     "announce.dismiss",
 
     # Code blocks
+    "content.action.copy",
     "content.code.annotate",
     "content.code.copy",
     "content.code.select",
@@ -115,3 +116,22 @@ search = {}
 # what users needed from it is on the telemetry page.
 [project.plugins.redirects.redirect_maps]
 "architecture.md" = "telemetry.md"
+
+# llms.txt, llms-full.txt and a Markdown copy of each page, for readers that are programs. Each
+# entry repeats the page's `description:`; tests/test_docs_figures.py keeps the two equal.
+[project.plugins.llmstxt]
+full_output = "llms-full.txt"
+
+[project.plugins.llmstxt.sections]
+"Use Phalanx" = [
+  { "getting-started.md" = "Install Phalanx, run a small federation on your own machine, and look at its trace." },
+  { "configuration.md" = "Every setting of a Phalanx run, with its default, and how to change one for a single run." },
+  { "telemetry.md" = "Every span, attribute and metric a Phalanx run exports, how failures appear, and where the data can go." },
+]
+"Findings" = [
+  { "results.md" = "Two experiments and one traced run, with settings, medians, ranges, and what each does not show." },
+]
+"Background" = [
+  { "research/index.md" = "Where Phalanx comes from, a team capstone at RIT in 2025, with its poster and report." },
+  { "research/rit-capstone-2025-intellifl/index.md" = "The 2025 RIT capstone that Phalanx grew out of, with its poster and final report." },
+]

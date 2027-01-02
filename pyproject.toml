@@ -50,7 +50,7 @@ dev = [
     "zizmor>=1.33.1",
     "ruff>=0.17.7",
     "ty>=1.5,<1.6",
-    "zensical>=0.0.63",
+    "zensical>=0.1.8",
 ]
 
 [build-system]
