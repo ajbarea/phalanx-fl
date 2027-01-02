@@ -1,4 +1,8 @@
-# RIT Capstone 2025: InteFL
+---
+description: The 2025 RIT capstone that Phalanx grew out of, with its poster and final report.
+---
+
+# RIT capstone 2025: InteFL
 
 **Title:** Enhancing the InteFL Federated Learning Framework
 
@@ -6,7 +10,7 @@
 
 **Venue:** Fall 2025 Graduate Capstone Poster Session (MS/SE & MS/DS), RIT Golisano College of Computing and Information Sciences
 
-**Date:** Wednesday, December 10, 2025 · 10:00 AM – 12:00 PM
+**Date:** Wednesday, December 10, 2025, 10:00 AM to 12:00 PM
 
 **Location:** Student Innovation Hall 1600 Atrium, RIT, Rochester, NY
 
@@ -14,9 +18,9 @@
 
 - [Poster (PDF)](intellifl-poster.pdf): the final version presented on Dec 10
 - [Final Report (PDF)](intellifl-report.pdf)
-- [Poster, all 3 iterations (PDF)](intellifl-poster-iterations.pdf): design-journey artifact, see note below
+- [Poster, all 3 iterations (PDF)](intellifl-poster-iterations.pdf): see the note below
 
-<img src="intellifl-poster.jpg" class="research-poster" alt="InteFL capstone poster">
+<img src="intellifl-poster.jpg" class="research-poster" width="1500" height="844" alt="InteFL capstone poster">
 
 ## Summary
 
@@ -28,8 +32,8 @@ researchers can iterate on FL experiments without fighting the tooling.
 
 ## Poster iterations
 
-The [three-iteration PDF](intellifl-poster-iterations.pdf) captures the full
-design journey in order, one version per page:
+The [three-iteration PDF](intellifl-poster-iterations.pdf) holds the
+three versions in order, one per page:
 
 1. **Text-heavy draft (page 1):** leaned on prose for technical depth;
    sacrificed visual hierarchy.
@@ -39,8 +43,7 @@ design journey in order, one version per page:
    as a standalone clean download [above](intellifl-poster.pdf) and used as
    the preview image on this page.
 
-Kept all three bundled for posterity; the progression illustrates the
-text-vs-visual tradeoff of single-page research posters.
+Together they show the trade between text and pictures on a one-page poster.
 
 ## Project lineage
 
@@ -51,11 +54,9 @@ This capstone was a team project that went through two names:
    name. The rename came too close to the deadline to reflow the submitted
    poster and report, which is why both artifacts here still carry the
    earlier name.
-2. **Phalanx-FL:** the post-capstone solo continuation. A ground-up rewrite
-   targeting Flower 1.28+ that replaces the accumulated Flower-1.9-era
-   workarounds (Ray instability on Windows, bespoke partitioning, deprecated
-   strategy shims) with current upstream primitives from Flower Labs
-   (`flwr-datasets`, first-class partitioning, updated `ServerApp` /
-   `ClientApp` layout).
+2. **Phalanx-FL:** what one of its authors built afterwards. It is written from
+   scratch for current Flower (1.42), and uses Flower's own parts where the
+   capstone had workarounds: `flwr-datasets` for splitting the data, and the
+   `ServerApp` and `ClientApp` layout.
 
-See the [Phalanx-FL overview](../../index.md) for the current project state.
+See the [home page](../../index.md) for what Phalanx does today.

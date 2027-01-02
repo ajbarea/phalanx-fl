@@ -1,97 +1,105 @@
-# Getting Started
+---
+description: Install Phalanx, run a small federation on your own machine, and look at its trace.
+---
 
-## Prerequisites
+# Getting started
 
-- [uv](https://docs.astral.sh/uv/) (Python package manager)
-- Python 3.12 to 3.14; CI tests 3.12 and 3.13
-
-No GPU is required. PyTorch comes from the CPU index on every platform except Linux
-aarch64, which gets the CUDA 13 build for the GH200 nodes. That build runs on CPU too,
-at the cost of about 2.5 GB of NVIDIA wheels beside torch; Docker on Apple Silicon is Linux aarch64.
+A few commands take you from a clone to a trace of every client. It runs on a CPU.
 
 ## Install
+
+You need [uv](https://docs.astral.sh/uv/) and Python 3.12, 3.13 or 3.14.
 
 ```bash
 git clone https://github.com/ajbarea/phalanx-fl.git
 cd phalanx-fl
-make sync        # uv sync --all-extras (torch + HF stack + experiments + dev tools)
+make sync
 ```
 
-## Run a federated simulation
+??? note "How big is the download?"
 
-```bash
-make smoke       # fast 2-round run (sanity check)
-make run         # full run (uses num-server-rounds from pyproject)
-make trace       # run with OpenTelemetry traces printed to the console
+    PyTorch is the CPU build, except on Linux on ARM, which gets the CUDA build and about 2.5 GB of NVIDIA packages beside it. That includes Docker on a Mac with Apple silicon. It still runs on a CPU.
+
+## Run
+
+=== "Small and quick"
+
+    Five simulated banks train a news model for one round, one bank at a time. This is the round on the [home page](index.md). Keep 2 GB of memory free for it.
+
+    ```bash
+    uv run flwr run . local --stream \
+      --federation-config "num-supernodes=5 init-args-num-cpus=2 client-resources-num-cpus=2 client-resources-num-gpus=0.0" \
+      --run-config 'num-server-rounds=1 fraction-train=1.0 fraction-evaluate=1.0 dataset="atrost/financial_phrasebank" text-column="sentence" num-labels=3 learning-rate=0.0005'
+    ```
+
+=== "The default"
+
+    Five clients share 25,000 film reviews. Two are picked each round. The reviews are long, so expect several minutes a round on a CPU, and give it more memory: three clients can train at once on six CPUs.
+
+    ```bash
+    make run       # three rounds
+    make smoke     # two rounds, with a smaller test set
+    ```
+
+The first run downloads the model and the data. Later runs use the copy on your disk.
+
+Look for this line after each phase. It counts the clients that took part:
+
+``` { .text .no-copy }
+aggregate_train: Received 5 results and 0 failures
 ```
 
-The first run downloads the model (`google/bert_uncased_L-2_H-128_A-2`, ~18 MB) and
-the IMDB dataset, then trains on CPU. Subsequent runs reuse the cache.
+!!! tip "Read that line, not the exit code"
 
-A finished run writes a manifest, `runs/run-<timestamp>.json` (gitignored): git commit,
-package versions, run config, and each round's client-side and global metrics.
+    `flwr run` ends without an error even when every client failed.
 
-## Federation setup (flwr 1.42)
+## See the trace
 
-Federation settings live outside `pyproject.toml`: the SuperLink connection belongs
-to the Flower config (`~/.flwr/config.toml`, or `$FLWR_HOME`), and Simulation Runtime
-settings are SuperLink state. A `[tool.flwr.federations]` block left in
-`pyproject.toml` is migrated out on the first `flwr run`, rewriting the file in place
-([flwr#6824](https://github.com/flwrlabs/flower/issues/6824)).
+Nothing is sent anywhere until you ask. Pick one:
 
-The Makefile names the built-in `local` connection and passes the settings per run, so
-a clone reproduces the default five-node federation with no bootstrap step. Override it
-for a single run:
+=== "In the terminal"
 
-```bash
-uv run flwr run . local --federation-config 'num-supernodes=10 client-resources-num-cpus=2'
-```
+    ```bash
+    make trace     # the default run, with every span printed
+    ```
 
-Override app run-config (rounds, partitioner, model) similarly:
+=== "In Jaeger"
 
-```bash
-uv run flwr run . local --run-config 'num-server-rounds=5 partitioner="iid"'
-```
+    [Jaeger](https://www.jaegertracing.io/) draws each round as a timeline. This needs Docker.
 
-## Observability
+    ```bash
+    make otel-up
+    export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
+    export OTEL_METRICS_EXPORTER=none  # Jaeger stores traces only
+    make run
+    ```
 
-Telemetry is recorded by default but **not exported** (a collector is optional, and nothing
-tries to connect). `compose.yaml` holds two local backends, pinned by digest and bound
-to localhost:
+    Open [localhost:16686](http://localhost:16686) and pick the service `phalanx-fl`.
 
-```bash
-make otel-up                      # Jaeger: traces, UI at http://localhost:16686
-export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
-export OTEL_METRICS_EXPORTER=none  # Jaeger stores traces only; metrics would fail to export
-make run
-```
+=== "With metrics too"
 
-Jaeger stores traces only. For metrics too, run `make otel-aspire`, export to
-`http://localhost:18889` and leave `OTEL_METRICS_EXPORTER` unset; the Aspire Dashboard UI is at http://localhost:18888, and its
-login token is in `docker compose logs aspire`. Its OTLP endpoint accepts telemetry
-without authentication, which is why both services bind to localhost only.
-`make otel-down` stops both. Any other
-OTLP collector works the same way: set `OTEL_EXPORTER_OTLP_ENDPOINT` to its gRPC port.
+    The [Aspire dashboard](https://aspire.dev/dashboard/standalone/) shows traces and metrics. This needs Docker.
 
-To print spans straight to the terminal instead:
+    ```bash
+    make otel-aspire
+    docker compose logs aspire   # holds the login token
+    export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:18889
+    make run
+    ```
 
-```bash
-OTEL_TRACES_EXPORTER=console make run    # this is what `make trace` does
-```
+    Open [localhost:18888](http://localhost:18888).
 
-Each round produces an `fl.round` span (attributes: `fl.round`, `fl.loss`,
-`fl.accuracy`, `fl.global_loss`, `fl.global_accuracy`, `fl.train_clients`,
-`fl.evaluate_clients`, `fl.train_ess`, `fl.evaluate_ess`, `fl.failures`) and the matching
-`fl.round.*` metrics; each
-participating client produces an `fl.client.train` or
-`fl.client.evaluate` span and `fl.client.*` metrics. Round durations, message sizes and
-failures are described in [Architecture](architecture.md#the-opentelemetry-layer).
+`make otel-down` stops both viewers. Any other OpenTelemetry collector works too: point the endpoint at it. [Telemetry](telemetry.md) lists everything a trace holds.
 
-## Develop
+!!! warning "Set the variables before the first run"
 
-```bash
-make lint        # ruff format --check + ruff check + ty + actionlint
-make zizmor      # GitHub Actions security scan
-make test        # pytest
-make audit       # pip-audit
-```
+    `flwr run` starts a background server the first time, and that server keeps the settings it started with. If a later run shows no trace, stop `flower-superexec` and `flower-superlink`, then run again.
+
+## Find the record
+
+Every finished run writes `runs/run-<time>.json`. It holds the commit, package versions, all settings, and each round's accuracy and loss. Keep it beside any number you quote.
+
+## Next
+
+- Change the data, the model or the merging rule in [Settings](configuration.md).
+- See what two experiments found in [Results](results.md).

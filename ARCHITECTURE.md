@@ -1,5 +1,9 @@
 # Architecture
 
+How the code is put together, for people who change it. The
+[docs site](https://ajbarea.github.io/phalanx-fl/) covers running it, its settings and every
+span, metric and failure type it exports.
+
 Phalanx is a standard Flower **app-model** application (flwr 1.42 Message API) plus
 an OpenTelemetry layer. Five modules, no framework of our own:
 
@@ -86,18 +90,13 @@ signal:
 - `otlp` exports only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; otherwise telemetry is
   recorded but not exported.
 
-Server-side, each round emits an `fl.round` span (`fl.round`, `fl.loss`,
-`fl.accuracy`, `fl.global_loss`, `fl.global_accuracy`, `fl.train_clients`,
-`fl.evaluate_clients`, `fl.train_ess`, `fl.evaluate_ess`, `fl.failures`) and the matching
-`fl.round.*` metrics; `fl.round.global_*` also has a round 0, the initial adapters. Train
-and evaluate sample their clients independently, so the attributes are named for their
-phase: `fl.train_clients` and `fl.train_ess` describe the replies that produced the
-adapters, `fl.evaluate_clients`
-and `fl.evaluate_ess` the replies behind `fl.loss` / `fl.accuracy`.
-Client-side, each pass emits an `fl.client.train` or
-`fl.client.evaluate` span and `fl.client.examples` / `fl.client.loss` metrics tagged with
-`fl.partition_id` and `fl.phase` (`train` | `evaluate`), then flushes for up to
-0.5 s, so a simulation that kills its workers keeps the points a collector accepts in that time.
+The attributes and metrics are listed in [docs/telemetry.md](docs/telemetry.md). Train and
+evaluate sample their clients independently, so the attributes are named for their phase:
+`fl.train_clients` and `fl.train_ess` describe the replies that produced the adapters,
+`fl.evaluate_clients` and `fl.evaluate_ess` the replies behind `fl.loss` / `fl.accuracy`.
+`fl.round.global_*` also has a round 0, the initial adapters. Each client pass flushes for up
+to 0.5 s, so a simulation that kills its workers keeps the points a collector accepts in that
+time.
 
 For OTLP export timeouts, the server uses OpenTelemetry's standard settings
 (`OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`, `OTEL_EXPORTER_OTLP_METRICS_TIMEOUT`,
@@ -131,8 +130,7 @@ span, with `error.type`, `fl.message.type`, `fl.node.id` and, for an error reply
 | `error.type` | from |
 | --- | --- |
 | `client_app_exception` | the ClientApp raised (`CLIENT_APP_RAISED_EXCEPTION`) |
-| `client_app_load_error` | the ClientApp failed to load |
-| `client_app_crashed` | the ClientApp process crashed |
+| `client_app_load_error`, `client_app_crashed` | the matching Flower codes |
 | `node_unavailable`, `message_unavailable`, `reply_unavailable` | the matching Flower codes |
 | `mod_failed_precondition`, `invalid_fab` | the matching Flower codes |
 | `oom`, `worker_died` | a simulation worker's Ray `OutOfMemoryError` / actor death |

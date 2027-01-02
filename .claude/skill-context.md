@@ -57,8 +57,13 @@ committed run record, or to a run or test assertion in the same change:
 - `experiments/financial_poisoning/results/`: the 54-run poisoning sweep; `summary.md` and
   `summary.csv` are rebuilt from `runs/*.json` by `summarize.py`.
 - `experiments/banking77_pilot/results/runs/`: four single-seed runs.
+- `results/round-trace/run.json`: one traced round, with its span times and payload sizes. It
+  is an example of a trace, never a benchmark.
 
-No committed record holds a round time or a payload size.
+The docs site's figures and tables are written straight from the run manifests by
+`results/docs_figures.py`. Each block holds a hash of them, so any change to a manifest
+makes `--check` fail until the blocks are drawn again. The test suite runs the same check. Edit
+the generator, not the marked blocks.
 
 ## fragile_docs
 
@@ -84,7 +89,7 @@ Subagent scan-area split:
 
 - config: `zensical.toml`
 - workflow: `.github/workflows/docs.yml`
-- css_files: `docs/stylesheets/extra.css`, `landing.css`; `shared.css` is techne's copy
+- css_files: `docs/stylesheets/extra.css`, `landing.css`, `figures.css`; `shared.css` is techne's copy
 - js_files: `docs/javascripts/reveal.js`, `shared.js`, both techne's copies
 - build_command: `uv run zensical build --clean`
 - site_url: `https://ajbarea.github.io/phalanx-fl/`
