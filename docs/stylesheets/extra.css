@@ -4,8 +4,6 @@
    and never test the scheme themselves. Landing page rules live in landing.css.
    ========================================================================== */
 
-@import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=account_tree,cell_tower,deployed_code,hub,insights,merge,monitoring,rocket_launch,scatter_plot,science,send,tune&display=block');
-
 :root>* {
   --phx-bg: #f8f8f5;
   --phx-bg-2: #eff1ee;
@@ -18,6 +16,10 @@
   --phx-teal-strong: #095c55;
   --phx-violet: #6a3fd1;
   --phx-on-teal: #ffffff;
+  --phx-on-violet: #ffffff;
+  --phx-server: #4a6572;
+  --phx-alarm: #c2410c;
+  --phx-line-strong: rgba(13, 62, 58, 0.3);
   --phx-shadow: rgba(14, 29, 28, 0.1);
   --phx-title: linear-gradient(120deg, #0a5f58 0%, #0d7d73 45%, #6a3fd1 100%);
 
@@ -29,48 +31,40 @@
   --md-typeset-a-color: var(--phx-teal);
 }
 
-[data-md-color-scheme="slate"] {
-  --md-hue: 190;
-  --phx-bg: #070b0f;
-  --phx-bg-2: #0c1319;
-  --phx-card: #111b23;
-  --phx-line: rgba(94, 234, 212, 0.13);
-  --phx-text: #e3f2f0;
-  --phx-text-soft: rgba(227, 242, 240, 0.78);
-  --phx-text-muted: rgba(227, 242, 240, 0.56);
-  --phx-teal: #2dd4bf;
-  --phx-teal-strong: #5eead4;
-  --phx-violet: #a78bfa;
-  --phx-on-teal: #04211e;
-  --phx-shadow: rgba(0, 0, 0, 0.45);
-  --phx-title: linear-gradient(120deg, #ccfbf1 0%, #5eead4 40%, #a78bfa 100%);
+/* Screens only, as the theme does with its own: paper always gets the light colours. */
+@media screen {
+  [data-md-color-scheme="slate"] {
+    --md-hue: 190;
+    --phx-bg: #070b0f;
+    --phx-bg-2: #0c1319;
+    --phx-card: #111b23;
+    --phx-line: rgba(94, 234, 212, 0.13);
+    --phx-text: #e3f2f0;
+    --phx-text-soft: rgba(227, 242, 240, 0.78);
+    --phx-text-muted: rgba(227, 242, 240, 0.66);
+    --phx-teal: #2dd4bf;
+    --phx-teal-strong: #5eead4;
+    --phx-violet: #a78bfa;
+    --phx-on-teal: #04211e;
+    --phx-on-violet: #150a33;
+    --phx-server: #9fb6c3;
+    --phx-alarm: #fb923c;
+    --phx-line-strong: rgba(94, 234, 212, 0.28);
+    --phx-shadow: rgba(0, 0, 0, 0.45);
+    --phx-title: linear-gradient(120deg, #ccfbf1 0%, #5eead4 40%, #a78bfa 100%);
 
-  --md-default-bg-color: var(--phx-bg);
-  --md-default-bg-color--light: var(--phx-bg-2);
-  --md-code-bg-color: #0f171e;
-  --md-primary-fg-color: #0f766e;
-  --md-typeset-a-color: var(--phx-teal);
+    --md-default-bg-color: var(--phx-bg);
+    --md-default-bg-color--light: var(--phx-bg-2);
+    --md-code-bg-color: #0f171e;
+    --md-primary-fg-color: #0f766e;
+    --md-typeset-a-color: var(--phx-teal);
+  }
 }
 
-.material-symbols-outlined {
-  font-family: 'Material Symbols Outlined';
-  font-weight: normal;
-  font-style: normal;
-  font-size: inherit;
-  line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  display: inline-block;
-  white-space: nowrap;
-  word-wrap: normal;
-  direction: ltr;
-  font-feature-settings: 'liga';
-  -webkit-font-smoothing: antialiased;
-  vertical-align: middle;
-}
-
-html {
-  scroll-behavior: smooth;
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }
 
 .md-typeset h1,
@@ -145,6 +139,47 @@ html {
     border: 0;
     padding: 0.2em 0.8em;
   }
+
+  /* Three columns (name, short value, meaning): the value beside the name, the meaning below. */
+  .md-typeset table:not([class]):has(th:nth-child(3):last-child),
+  .md-typeset table:not([class]):has(th:nth-child(3):last-child) :is(thead, tbody) {
+    display: block;
+  }
+
+  .md-typeset table:not([class]):has(th:nth-child(3):last-child) tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 0.4em 0;
+    border-top: 1px solid var(--phx-line);
+  }
+
+  .md-typeset table:not([class]):has(th:nth-child(3):last-child) :is(th, td) {
+    min-width: 0;
+    border: 0;
+    padding: 0.2em 0.8em;
+  }
+
+  .md-typeset table:not([class]):has(th:nth-child(3):last-child) th {
+    background: none;
+  }
+
+  .md-typeset table:not([class]):has(th:nth-child(3):last-child) td:first-child {
+    max-width: calc(100% - 4rem);
+  }
+
+  .md-typeset table:not([class]):has(th:nth-child(3):last-child) td:nth-child(2) {
+    margin-left: auto;
+  }
+
+  .md-typeset table:not([class]):has(th:nth-child(3):last-child) td:last-child {
+    flex-basis: 100%;
+  }
+
+  .md-typeset table:not([class]):has(th:nth-child(3):last-child) th:last-child {
+    display: none;
+  }
 }
 
 /* Research posters: a bare <img> on the detail page, wrapped in a link on the index. */
@@ -156,11 +191,10 @@ html {
   margin: 1rem auto;
   border: 1px solid var(--phx-line);
   box-shadow: 0 6px 22px var(--phx-shadow);
-  transition: transform 0.25s ease, box-shadow 0.25s ease;
+  transition: box-shadow 0.25s ease;
 }
 
 .md-typeset a:hover img.research-poster {
-  transform: translateY(-2px);
   box-shadow: 0 10px 30px color-mix(in srgb, var(--phx-teal) 26%, transparent);
 }
 
@@ -174,8 +208,10 @@ html {
   opacity: 0.75;
 }
 
-[data-md-color-scheme="slate"] .landing-footer .brand-mark {
-  filter: invert(1);
+@media screen {
+  [data-md-color-scheme="slate"] .landing-footer .brand-mark {
+    filter: invert(1);
+  }
 }
 
 .md-social__link {

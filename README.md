@@ -135,7 +135,7 @@ runs of the same setup on a 77-class intent task.
 
 ## Documentation
 
-Full docs at **[ajbarea.github.io/phalanx-fl](https://ajbarea.github.io/phalanx-fl/)**, built with [Zensical](https://zensical.dev).
+Full docs at **[ajbarea.github.io/phalanx-fl](https://ajbarea.github.io/phalanx-fl/)**, built with [Zensical](https://zensical.org). How the code is put together: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 

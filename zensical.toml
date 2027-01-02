@@ -1,6 +1,6 @@
 [project]
 site_name = "Phalanx-FL"
-site_description = "Federated learning on the latest Flower, with OpenTelemetry-native observability"
+site_description = "Train one model across many clients with Flower, and see what each client did in every round"
 site_author = "AJ Barea"
 site_url = "https://ajbarea.github.io/phalanx-fl/"
 repo_url = "https://github.com/ajbarea/phalanx-fl"
@@ -9,15 +9,17 @@ copyright = "AJ Barea"
 
 nav = [
   { "Home" = "index.md" },
-  { "Getting Started" = "getting-started.md" },
-  { "Architecture" = "architecture.md" },
-  { "Research" = [
-      { "Overview" = "research/index.md" },
-      { "RIT Capstone 2025: InteFL" = "research/rit-capstone-2025-intellifl/index.md" },
+  { "Getting started" = "getting-started.md" },
+  { "Results" = "results.md" },
+  { "Telemetry" = "telemetry.md" },
+  { "Settings" = "configuration.md" },
+  { "Background" = [
+      "research/index.md",
+      { "RIT capstone 2025" = "research/rit-capstone-2025-intellifl/index.md" },
   ]},
 ]
 
-extra_css = ["stylesheets/extra.css", "stylesheets/landing.css"]
+extra_css = ["stylesheets/extra.css", "stylesheets/landing.css", "stylesheets/figures.css"]
 extra_javascript = ["javascripts/reveal.js"]
 
 # ---------------------------------------------------------------------------
@@ -59,9 +61,10 @@ features = [
 ]
 
 # ---------------------------------------------------------------------------
-# Color palette — light/dark toggle
+# Color palette: the reader's system setting picks the first one; the toggle overrides it.
 # ---------------------------------------------------------------------------
 [[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
 scheme = "slate"
 primary = "custom"
 accent = "custom"
@@ -69,6 +72,7 @@ toggle.icon = "lucide/sun"
 toggle.name = "Switch to light mode"
 
 [[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
 scheme = "default"
 primary = "custom"
 accent = "custom"
@@ -99,3 +103,15 @@ og_image = "assets/phalanx-og.jpg"
 icon = "fontawesome/brands/github"
 link = "https://github.com/ajbarea/phalanx-fl"
 name = "Phalanx-FL on GitHub"
+
+# ---------------------------------------------------------------------------
+# Plugins
+# ---------------------------------------------------------------------------
+# Naming one plugin replaces the default list, so search is named too.
+[project.plugins]
+search = {}
+
+# The architecture page is for contributors and lives in the repository (ARCHITECTURE.md);
+# what users needed from it is on the telemetry page.
+[project.plugins.redirects.redirect_maps]
+"architecture.md" = "telemetry.md"

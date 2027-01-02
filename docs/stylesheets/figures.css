@@ -1,0 +1,574 @@
+/* ==========================================================================
+   Figures drawn from committed run records by docs_figures.py: a traced round
+   and the result charts. No script: radio buttons pick the view, hover, focus or
+   a tap shows a span's facts, and each view replays once when it appears.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   The traced round
+   -------------------------------------------------------------------------- */
+
+.md-typeset .trace {
+  --name: 4.2rem;
+  --row: 1.55rem;
+  position: relative;
+  display: block;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  padding: 0.9rem 1.1rem 0.8rem;
+  text-align: left;
+  color: var(--phx-text);
+  background: color-mix(in srgb, var(--phx-card) 90%, transparent);
+  border: 1px solid var(--phx-line-strong);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px var(--phx-shadow);
+}
+
+/* The figures are written in spans, which Markdown leaves alone, inside a paragraph it adds. */
+.md-typeset :is(.trace, .ranges)>p {
+  margin: 0;
+}
+
+.trace-rows,
+.trace-title,
+.trace-source,
+.ranges-title,
+.ranges-lane,
+.ranges-axis,
+.ranges-note {
+  display: block;
+}
+
+.trace-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  margin-bottom: 0.7rem;
+}
+
+.md-typeset .trace-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.md-typeset .trace-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 1.1rem;
+  margin: 0 auto 0 0;
+  font-size: 0.7rem;
+  color: var(--phx-text-soft);
+}
+
+.trace-key span::before {
+  content: "";
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-right: 0.4rem;
+  border-radius: 3px;
+  vertical-align: -0.08em;
+  background: var(--phx-teal);
+}
+
+.trace-key .evaluate::before {
+  background: var(--phx-violet);
+}
+
+.md-typeset .trace-pick {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 0.7rem;
+}
+
+.trace-pick .show {
+  padding: 0 0.4rem 0 0;
+  color: var(--phx-text-muted);
+}
+
+.trace-pick input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.trace-pick label {
+  white-space: nowrap;
+  padding: 0.22rem 0.6rem;
+  border: 1px solid var(--phx-line-strong);
+  border-radius: 6px;
+  text-align: center;
+  font-weight: 600;
+  color: var(--phx-text-soft);
+  cursor: pointer;
+}
+
+.trace-pick label:hover {
+  border-color: var(--phx-teal);
+}
+
+.trace-pick input:checked+label {
+  background: var(--phx-teal);
+  border-color: var(--phx-teal);
+  color: var(--phx-on-teal);
+}
+
+.trace-pick input:focus-visible+label {
+  outline: 2px solid var(--phx-violet);
+  outline-offset: 2px;
+}
+
+.trace-view {
+  display: none;
+  position: relative;
+  /* Room for the facts under the rows, the same in every view, so nothing moves. */
+  padding-bottom: 4.1rem;
+}
+
+.trace:has(#view-work:checked) [data-view="work"],
+.trace:has(#view-checks:checked) [data-view="checks"],
+.trace:has(#view-all:checked) [data-view="all"] {
+  display: block;
+}
+
+.trace-row {
+  display: grid;
+  grid-template-columns: var(--name) minmax(0, 1fr);
+  align-items: center;
+  height: var(--row);
+}
+
+.trace-name {
+  font-size: 0.7rem;
+  color: var(--phx-text-soft);
+  white-space: nowrap;
+}
+
+.trace-lane {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  background: linear-gradient(var(--phx-line), var(--phx-line)) center / 100% 1px no-repeat;
+}
+
+/* The bars are placed by margin and width, both a share of the round, so the facts
+   inside them can be positioned against the whole view. */
+.md-typeset .span {
+  flex: none;
+  box-sizing: border-box;
+  height: calc(var(--row) * 0.64);
+  min-width: 3px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  color: var(--span-ink);
+  background: var(--span);
+  cursor: pointer;
+}
+
+.span.train {
+  --span: var(--phx-teal);
+  --span-ink: var(--phx-on-teal);
+}
+
+.span.evaluate {
+  --span: var(--phx-violet);
+  --span-ink: var(--phx-on-violet);
+}
+
+.span.round {
+  --span: color-mix(in srgb, var(--phx-server) 26%, var(--phx-card));
+  --span-ink: var(--phx-text);
+  border: 1px solid var(--phx-server);
+}
+
+/* The view starts after the round did, so its bar has no left end. */
+.md-typeset .span.cut {
+  border-left: 0;
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(to right, transparent, var(--span) 12rem);
+  border-image: linear-gradient(to right, transparent, var(--phx-server) 12rem) 1;
+}
+
+.trace-note {
+  position: absolute;
+  top: calc(var(--row) * 3);
+  left: var(--name);
+  width: calc((100% - var(--name)) * var(--w));
+  font-size: 0.7rem;
+  line-height: var(--row);
+  text-align: center;
+  color: var(--phx-text-muted);
+  pointer-events: none;
+}
+
+.trace-note>span {
+  padding-inline: 0.7rem;
+  background: var(--phx-card);
+}
+
+.span-time {
+  display: block;
+  overflow: hidden;
+  padding: 0 0.4rem;
+  font-size: 0.66rem;
+  font-weight: 600;
+  line-height: calc(var(--row) * 0.6);
+  text-align: left;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.md-typeset .span:is(:hover, :focus-visible) {
+  outline: 2px solid var(--phx-text);
+  outline-offset: 2px;
+}
+
+/* Trained adapters run together into one merge, then back out to be checked.
+   Placed against the view, as the facts are: six rows tall, beside the names. */
+.md-typeset .trace-threads {
+  position: absolute;
+  top: 0;
+  left: var(--name);
+  width: calc(100% - var(--name));
+  max-width: none;
+  height: calc(var(--row) * 6);
+  pointer-events: none;
+  overflow: visible;
+}
+
+.trace-threads path {
+  fill: none;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  stroke: var(--phx-teal);
+  opacity: 0.75;
+}
+
+.trace-threads .out {
+  stroke: var(--phx-violet);
+}
+
+.trace-axis {
+  display: flex;
+  justify-content: space-between;
+  margin: 0.15rem 0 0 var(--name);
+  font-size: 0.66rem;
+  color: var(--phx-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The line under the rows: the round, until a bar is pointed at. */
+.trace-facts {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 3.7rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: baseline;
+  gap: 0.1rem 1.6rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--phx-line);
+  font-size: 0.74rem;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  color: var(--phx-text-soft);
+  cursor: default;
+}
+
+.trace-facts b {
+  color: var(--phx-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.trace-facts .what {
+  flex-basis: 100%;
+  color: var(--phx-text);
+  font-weight: 600;
+}
+
+.span .trace-facts {
+  visibility: hidden;
+}
+
+.trace-view:not(:has(.span:hover)) .span:focus-visible .trace-facts,
+.span:hover .trace-facts {
+  visibility: visible;
+}
+
+.trace-view:has(.span:is(:hover, :focus-visible))>.trace-facts {
+  visibility: hidden;
+}
+
+.md-typeset .trace-source {
+  margin: 0.5rem 0 0;
+  font-size: 0.68rem;
+  line-height: 1.5;
+  color: var(--phx-text-muted);
+}
+
+@media (max-width: 720px) {
+  .md-typeset .trace {
+    --name: 3.6rem;
+    padding: 0.8rem 0.75rem;
+  }
+
+  .trace-view {
+    padding-bottom: 6.4rem;
+  }
+
+  .trace-facts {
+    height: 6rem;
+    gap: 0.1rem 1rem;
+  }
+
+  .trace-pick .show,
+  .trace-note,
+  .short .span-time {
+    display: none;
+  }
+
+  .trace-pick label {
+    padding-inline: 0.42rem;
+  }
+}
+
+/* One replay, in the order and at the pace the spans ran, when a view appears. */
+@media (prefers-reduced-motion: no-preference) {
+  .span.train,
+  .span.evaluate,
+  .span.round {
+    animation: span-run calc(var(--w) * 1.8s) linear calc(var(--x) * 1.8s) backwards;
+  }
+
+  .trace-threads path {
+    stroke-dasharray: 1;
+    animation: thread-run 0.35s ease-out calc(var(--x) * 1.8s) backwards;
+  }
+
+  @keyframes span-run {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+
+    to {
+      clip-path: inset(0);
+    }
+  }
+
+  @keyframes thread-run {
+    from {
+      stroke-dashoffset: 1;
+    }
+
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Result charts: a dot for the median over seeds, a bar from lowest to highest
+   -------------------------------------------------------------------------- */
+
+.md-typeset .ranges {
+  --name: 7.4rem;
+  display: block;
+  width: auto;
+  max-width: none;
+  margin: 1.2rem 0;
+  text-align: left;
+  color: var(--phx-text);
+}
+
+.md-typeset .landing-section .ranges {
+  margin: 0;
+}
+
+.ranges-title {
+  margin-bottom: 0.3rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.ranges-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.2rem;
+  margin-bottom: 0.6rem;
+  font-size: 0.72rem;
+  color: var(--phx-text-soft);
+}
+
+.ranges-key span::before {
+  content: "";
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  vertical-align: -0.05em;
+  background: var(--c);
+}
+
+.ranges-key .b::before,
+.ranges-lane i.b::after {
+  border-radius: 1px;
+  rotate: 45deg;
+}
+
+.ranges .a {
+  --c: var(--phx-teal);
+}
+
+.ranges .b {
+  --c: var(--phx-alarm);
+}
+
+.ranges-row {
+  display: grid;
+  grid-template-columns: var(--name) minmax(0, 1fr);
+  align-items: center;
+  height: 1.9rem;
+}
+
+.ranges-name {
+  font-size: 0.76rem;
+  line-height: 1.2;
+}
+
+.ranges-lane {
+  position: relative;
+  height: 100%;
+  background: linear-gradient(var(--phx-line), var(--phx-line)) center / 100% 1px no-repeat;
+}
+
+/* Lowest to highest. */
+.ranges-lane i {
+  position: absolute;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--c) 55%, transparent);
+}
+
+/* Side by side, so one never hides the other. */
+.ranges-lane .a {
+  top: 34%;
+}
+
+.ranges-lane .b {
+  top: 66%;
+}
+
+/* The median. */
+.ranges-lane i::after {
+  content: "";
+  position: absolute;
+  left: var(--m);
+  top: 50%;
+  width: 0.65rem;
+  height: 0.65rem;
+  margin: -0.325rem 0 0 -0.325rem;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 2px var(--phx-surface, var(--phx-bg));
+}
+
+.ranges-lane b {
+  position: absolute;
+  top: 50%;
+  translate: 0.9rem -50%;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--phx-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.landing-section--alt .ranges {
+  --phx-surface: var(--phx-bg-2);
+}
+
+.ranges-axis {
+  position: relative;
+  height: 1.2rem;
+  margin-left: var(--name);
+  font-size: 0.68rem;
+  color: var(--phx-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ranges-axis span {
+  position: absolute;
+  translate: -50% 0;
+}
+
+.ranges-axis span:first-child {
+  translate: 0 0;
+}
+
+.ranges-axis span:last-child {
+  translate: -100% 0;
+}
+
+.md-typeset .ranges .ranges-note {
+  max-width: none;
+  margin: 0.5rem 0 0;
+  font-size: 0.72rem;
+  font-style: normal;
+  line-height: 1.5;
+  text-align: left;
+  color: var(--phx-text-muted);
+}
+
+@media (max-width: 480px) {
+  .md-typeset .ranges {
+    --name: 5.6rem;
+  }
+}
+
+/* A mouse cannot point at paper: print the shown round whole, on white. */
+@media print {
+  .md-typeset .trace .span,
+  .md-typeset .trace-threads path {
+    animation: none;
+    stroke-dasharray: none;
+  }
+
+  .trace-pick label:not(input:checked + label) {
+    display: none;
+  }
+
+  .md-typeset .trace,
+  .md-typeset .ranges {
+    break-inside: avoid;
+    box-shadow: none;
+  }
+
+  .md-typeset .span,
+  .trace-pick label,
+  .ranges-key span::before,
+  .ranges-lane i,
+  .ranges-lane i::after {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

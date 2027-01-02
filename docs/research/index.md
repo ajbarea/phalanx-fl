@@ -1,19 +1,11 @@
-# Research
-
-Publications, posters, and talks built around Phalanx-FL and its InteFL predecessor.
-
+---
+description: Where Phalanx comes from, a team capstone at RIT in 2025, with its poster and report.
 ---
 
-## [Enhancing the InteFL Federated Learning Framework](rit-capstone-2025-intellifl/index.md)
+# Background
 
-<a href="rit-capstone-2025-intellifl/index.md">
-  <img src="rit-capstone-2025-intellifl/intellifl-poster.jpg"
-       alt="InteFL capstone poster preview"
-       class="research-poster">
-</a>
+Phalanx grew out of InteFL, a team capstone at RIT in 2025. Phalanx is a new code base by one of its authors, written from scratch for current Flower.
 
-**Poster + final report** · Fall 2025 Graduate Capstone Poster Session (MS/SE & MS/DS), RIT GCCIS · Dec 10, 2025
+[![The InteFL capstone poster](rit-capstone-2025-intellifl/intellifl-poster.jpg){ .research-poster width="1200" height="675" loading="lazy" }](rit-capstone-2025-intellifl/index.md)
 
-MS capstone contribution to InteFL, a federated learning execution framework built on Flower. Focus areas: Ray-backed simulation stability on Windows, and the strategy / attack / defense / partitioning layer for FL experimentation.
-
-[View artifacts →](rit-capstone-2025-intellifl/index.md)
+[The capstone, its poster and its report](rit-capstone-2025-intellifl/index.md)
